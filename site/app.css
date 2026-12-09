@@ -437,3 +437,6 @@ button.answer:disabled { cursor: default; }
 
 .answers-player li { display: flex; }
 .answers-player .answer { width: 100%; }
+
+.bundled { display: flex; flex-direction: column; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.theme-meta.is-error { color: var(--error); }

@@ -372,7 +372,43 @@ export async function startApp(store, { demo = false } = {}) {
           el('button', { type: 'button', class: 'button button-danger button-small', text: 'Supprimer', onclick: () => removeTheme(theme) }),
         ]),
       ])));
+      renderBundled();
     });
+  }
+
+  /** Thèmes fournis avec l'outil (dossier site/themes, liste dans index.json), importables en un clic. */
+  let bundled = null;
+  async function renderBundled() {
+    if (!bundled) {
+      try { bundled = await (await fetch('themes/index.json?v=__VERSION__')).json(); } catch { bundled = []; }
+    }
+    $('bundled').hidden = !bundled.length;
+    $('bundled-list').replaceChildren(...bundled.map((item) => {
+      const existing = themes.find((t) => t.title.localeCompare(item.title, 'fr', { sensitivity: 'base' }) === 0);
+      const status = el('span', { class: 'theme-meta', text: existing ? 'Déjà importé : le réimporter remplace ses questions' : (item.description ?? '') });
+      const button = el('button', { type: 'button', class: 'button button-ghost button-small', text: existing ? 'Réimporter' : 'Importer' });
+      button.addEventListener('click', async () => {
+        if (existing && !(await confirmAction('Réimporter ce thème ?', `Les questions de « ${existing.title} » seront remplacées par celles du fichier fourni.`, 'Réimporter'))) return;
+        button.disabled = true;
+        try {
+          const response = await fetch(`themes/${item.file}?v=__VERSION__`);
+          if (!response.ok) throw new Error('Fichier introuvable.');
+          const { rows } = await readXlsx(await response.arrayBuffer());
+          const { questions, errors } = parseQuestionRows(rows);
+          if (!questions.length) throw new Error(errors[0] ?? 'Aucune question.');
+          await store.saveTheme({ title: item.title, description: item.description ?? '', questions });
+        } catch (error) {
+          status.textContent = error?.message?.startsWith('PERMISSION') ? 'Import refusé par la base.' : (error?.message || 'Import impossible.');
+          status.classList.add('is-error');
+        } finally {
+          button.disabled = false;
+        }
+      });
+      return el('li', { class: 'theme-item' }, [
+        el('div', { class: 'theme-main' }, [el('span', { class: 'theme-name', text: item.title }), status]),
+        el('div', { class: 'theme-actions' }, button),
+      ]);
+    }));
   }
 
   async function exportTheme(theme) {
