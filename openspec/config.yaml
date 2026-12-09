@@ -22,7 +22,8 @@ context: |
   Stack : HTML/CSS/JavaScript vanilla en modules ES, sans framework ni étape de build (dossier site/), sans bibliothèque
   (lecture et écriture Excel faites maison dans site/js/xlsx.js).
   Identité visuelle des outils frères : mêmes couleurs de base, polices système, thème clair et sombre avec
-  bouton de bascule mémorisé ; quatre couleurs de réponse, chacune avec sa forme.
+  bouton de bascule mémorisé ; couleur propre au quiz : corail (#d9603b), réponses repérées par les lettres A à D
+  sur des cartes neutres (pas de tuiles de couleur façon Kahoot).
   Architecture : site/js/quizz-core.js logique pure testée avec Node.js ; site/js/quizz-store.js actions sur la base ;
   site/js/firebase-db.js seul module qui parle à Firebase, site/js/memory-db.js même interface en mémoire (tests et
   mode démo ?demo) ; site/js/ui.js interface. Interface en français, sans compte.

@@ -31,17 +31,6 @@ function el(tag, attrs = {}, children = []) {
   return node;
 }
 
-function shape(i, className = 'answer-shape') {
-  const svg = document.createElementNS(SVG, 'svg');
-  svg.setAttribute('class', className);
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  const use = document.createElementNS(SVG, 'use');
-  use.setAttribute('href', `#shape-${i}`);
-  svg.append(use);
-  return svg;
-}
-
 function icon(id) {
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('aria-hidden', 'true');
@@ -522,7 +511,7 @@ export async function startApp(store, { demo = false } = {}) {
 
   function answerTile(text, i, tag = 'li') {
     return el(tag, { class: 'answer', 'data-i': String(i) }, [
-      shape(i),
+      el('span', { class: 'answer-letter', text: LETTERS[i] }),
       el('span', { class: 'answer-text', text }),
       el('span', { class: 'answer-count', text: '0' }),
       el('span', { class: 'answer-mark' }, icon('icon-check')),

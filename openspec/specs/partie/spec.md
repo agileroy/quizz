@@ -17,7 +17,7 @@ Un joueur SHALL rejoindre avec un pseudo (24 caractères au plus, unique dans la
 - **THEN** il est invité à choisir un autre pseudo
 
 ### Requirement: Question
-Quand l'animateur ouvre une question, chaque joueur SHALL voir la question et les 4 réponses (couleur et forme) et un compte à rebours calé sur l'heure du serveur. Chaque joueur SHALL répondre au plus une fois, sans modification possible ; la base MUST refuser une réponse hors du temps imparti (plus 2 secondes de tolérance réseau), à une autre question que celle en cours, ou d'un spectateur sans pseudo. La bonne réponse MUST NOT être lisible par un joueur avant la révélation.
+Quand l'animateur ouvre une question, chaque joueur SHALL voir la question et les 4 réponses (repérées par les lettres A à D) et un compte à rebours calé sur l'heure du serveur. Chaque joueur SHALL répondre au plus une fois, sans modification possible ; la base MUST refuser une réponse hors du temps imparti (plus 2 secondes de tolérance réseau), à une autre question que celle en cours, ou d'un spectateur sans pseudo. La bonne réponse MUST NOT être lisible par un joueur avant la révélation.
 
 ### Requirement: Révélation et points
 La bonne réponse SHALL être révélée à la fin du compte à rebours, dès que tous les joueurs connectés ont répondu, ou quand l'animateur clique sur « Révéler maintenant ». L'animateur SHALL voir la répartition des réponses et l'explication ; chaque joueur SHALL voir son verdict, ses points, la bonne réponse, l'explication et son rang. Une bonne réponse SHALL rapporter de 1000 points (immédiate) à 500 (au dernier moment), une mauvaise ou une absence de réponse 0. Seul l'animateur MUST pouvoir écrire les scores.
