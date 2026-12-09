@@ -645,3 +645,15 @@ button.player-pill:hover { border-color: var(--bad); }
 .board-row.survivor.is-out .board-rank { color: var(--muted); }
 .board-row.survivor.is-winner { background: var(--yellow); color: var(--on-bright); }
 .survivor-out { font-size: 0.8em; font-weight: 700; color: var(--muted); }
+
+/* Réponse choisie par le joueur : aplat rose, texte foncé, carte soulevée et marquée « Ton choix », en clair comme en sombre. */
+.answer.is-chosen {
+  border-color: var(--line); background: var(--quiz); color: var(--on-bright);
+  transform: translate(-3px, -3px) rotate(-0.6deg); box-shadow: 7px 7px 0 var(--drop); opacity: 1;
+}
+.answer.is-chosen .answer-letter { background: var(--paper); color: var(--text); }
+.answer.is-chosen::after {
+  content: "Ton choix"; position: absolute; top: -2px; right: 10px; padding: 1px 8px; border: 2px solid var(--line); border-top: 0;
+  border-radius: 0 0 8px 8px; background: var(--yellow); color: var(--on-bright); font-size: 0.7rem; font-weight: 900; text-transform: uppercase; letter-spacing: 0.04em;
+}
+.answers.is-locked .answer:not(.is-chosen) { opacity: 0.35; filter: grayscale(0.7); box-shadow: none; }
