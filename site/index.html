@@ -7,6 +7,19 @@
   <meta name="description" content="Quiz à choix multiples façon Kahoot pour lancer une rétro : l'animateur projette les questions, chacun répond depuis son ordinateur ou son téléphone, sans compte ni publicité.">
   <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
   <script>
+    // Style visuel (essais) : ?style=neon|pop|aurore, mémorisé dans le navigateur ; ?style=sobre revient au style de base.
+    (function () {
+      var skins = ['sobre', 'neon', 'pop', 'aurore'];
+      var skin = null;
+      try {
+        var asked = new URLSearchParams(location.search).get('style');
+        if (skins.indexOf(asked) >= 0) localStorage.setItem('quizz.style', asked);
+        skin = localStorage.getItem('quizz.style');
+      } catch (e) {}
+      document.documentElement.dataset.skin = skins.indexOf(skin) >= 0 ? skin : 'sobre';
+    })();
+  </script>
+  <script>
     // Thème appliqué avant l'affichage : choix mémorisé, sinon réglage du système.
     (function () {
       var theme = null;
@@ -18,6 +31,7 @@
     })();
   </script>
   <link rel="stylesheet" href="app.css?v=__VERSION__">
+  <link rel="stylesheet" href="skins.css?v=__VERSION__">
   <script type="module" src="js/theme.js?v=__VERSION__"></script>
   <script type="module" src="js/app.js?v=__VERSION__"></script>
 </head>
@@ -168,9 +182,10 @@
       <div class="phase" id="host-question" hidden>
         <div class="question-head">
           <span class="question-index" id="hq-index"></span>
-          <div class="timer" id="hq-timer" role="timer" aria-live="off"><span id="hq-seconds"></span></div>
+          <div class="timer" id="hq-timer" role="timer" aria-live="off"><span id="hq-seconds"></span><small>s</small></div>
           <span class="answered" id="hq-answered"></span>
         </div>
+        <div class="timebar timebar-host" aria-hidden="true"><span id="hq-timebar"></span></div>
         <h1 class="question-text" id="hq-text"></h1>
         <ol class="answers answers-host" id="hq-answers"></ol>
         <p class="explanation" id="hq-explanation" hidden></p>

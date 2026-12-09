@@ -272,16 +272,15 @@ button.player-pill:hover { border-color: var(--error); text-decoration: line-thr
 .question-index { font-weight: 700; color: var(--muted); letter-spacing: 0.04em; }
 .answered { font-weight: 700; font-variant-numeric: tabular-nums; }
 .timer {
-  --p: 1; position: relative; display: grid; place-items: center; width: 76px; height: 76px; border-radius: 999px;
-  background: conic-gradient(var(--quiz) calc(var(--p) * 360deg), var(--surface-2) 0);
-  font-size: 1.8rem; font-weight: 800; font-variant-numeric: tabular-nums;
+  display: inline-flex; align-items: baseline; gap: 2px; min-width: 4.2rem; justify-content: center; padding: 6px 16px;
+  border-radius: 999px; background: var(--quiz); color: var(--quiz-text);
+  font-size: 1.8rem; font-weight: 850; font-variant-numeric: tabular-nums; line-height: 1.1;
 }
-.timer::before { content: ""; position: absolute; inset: 7px; border-radius: 999px; background: var(--bg); }
-.timer span { position: relative; }
-.timer.is-hurry { background: conic-gradient(var(--bad) calc(var(--p) * 360deg), var(--surface-2) 0); }
-.timer.is-hurry span { color: var(--bad); animation: beat 1s ease infinite; }
+.timer small { font-size: 0.55em; font-weight: 700; opacity: 0.8; }
+.timer.is-hurry { background: var(--bad); color: #fff; animation: beat 1s ease infinite; }
 .timer.is-done { visibility: hidden; }
-@keyframes beat { 15% { transform: scale(1.2); } }
+@keyframes beat { 15% { transform: scale(1.12); } }
+.timebar-host { height: 10px; margin-top: -6px; }
 
 .question-text {
   padding: 22px 24px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow);
@@ -439,7 +438,7 @@ button.answer:disabled { cursor: default; }
   .answer { min-height: 64px; }
   .answers-player .answer { min-height: 64px; }
   .host-actions .button-large { width: 100%; min-width: 0; }
-  .timer { width: 60px; height: 60px; font-size: 1.4rem; }
+  .timer { font-size: 1.4rem; }
   .podium-step .avatar { width: 52px; height: 52px; font-size: 32px; }
   .board-row { grid-template-columns: 2rem auto minmax(0, 1fr) auto; gap: 8px; padding: 8px 10px; }
 }
@@ -448,6 +447,8 @@ button.answer:disabled { cursor: default; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
+.answers-host { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.answers-host .answer { min-height: 72px; }
 .answers-player li { display: flex; }
 .answers-player .answer { width: 100%; }
 

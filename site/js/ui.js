@@ -524,7 +524,8 @@ export async function startApp(store, { demo = false } = {}) {
     $('sound-toggle').hidden = false;
     $('music-toggle').hidden = false;
     syncSoundButtons();
-    const joinUrl = absoluteUrl({ partie: code });
+    const skin = document.documentElement.dataset.skin;
+    const joinUrl = absoluteUrl(skin && skin !== 'sobre' ? { partie: code, style: skin } : { partie: code });
     $('join-code').textContent = code;
     $('qr-code-text').textContent = code;
     $('join-url').textContent = joinUrl.replace(/^https?:\/\//, '');
@@ -633,6 +634,9 @@ export async function startApp(store, { demo = false } = {}) {
       timer.classList.toggle('is-hurry', remaining > 0 && remaining <= 5);
       timer.classList.remove('is-done');
       $('hq-seconds').textContent = String(whole);
+      const hostBar = $('hq-timebar');
+      hostBar.style.transform = `scaleX(${remaining / m.duration})`;
+      hostBar.classList.toggle('is-hurry', remaining > 0 && remaining <= 5);
       if (whole !== lastTick) {
         if (lastTick !== null && whole <= 5 && whole > 0) sounds.tick(whole === 1);
         if (lastTick !== null && whole === 0) sounds.timeUp();
@@ -660,6 +664,7 @@ export async function startApp(store, { demo = false } = {}) {
       const right = counts[result.c] ?? 0;
       $('hq-answered').textContent = `${right} / ${plural(Object.keys(players()).length, 'bonne réponse', 'bonnes réponses')}`;
       $('hq-timer').classList.add('is-done');
+      $('hq-timebar').style.transform = 'scaleX(0)';
     }
 
     function rows() {
