@@ -178,3 +178,70 @@ test('suppression d\'une partie par son animateur', async () => {
   assert.ok(await host.store.deleteGame(code));
   assert.equal(server.read(game(code)), null);
 });
+
+test('battle royale : vies, duels et trio, éliminations jusqu\'au dernier survivant, spectateurs sans effet', async () => {
+  const { server, make, tick } = setup();
+  const host = make('host');
+  const id = await host.store.saveTheme({ title: 'Battle', questions: QUESTIONS });
+  const code = await host.store.createGame(id, 10, { mode: 'battle', lives: 1 });
+  const meta0 = server.read(`${game(code)}/meta`);
+  assert.equal(meta0.mode, 'battle');
+  assert.equal(meta0.lives, 1);
+  assert.equal(meta0.total, 100);
+  const names = ['a', 'b', 'c', 'd', 'e'];
+  const players = Object.fromEntries(names.map((uid) => [uid, make(uid)]));
+  for (const uid of names) assert.equal(await players[uid].store.join(code, uid.toUpperCase(), '🦊'), null);
+  assert.ok(await host.store.openQuestion(code, 0));
+  assert.deepEqual(server.read(`${game(code)}/battle/lives`), { a: 1, b: 1, c: 1, d: 1, e: 1 });
+  const late = make('late');
+  assert.equal(await late.store.join(code, 'Late', '🐼'), null); // retardataire : spectateur
+  const groups = asList(server.read(`${game(code)}/battle/duels/0`)).map(asList);
+  assert.deepEqual(groups.map((g) => g.length).sort(), [2, 3]);
+  const correct = server.read(`${game(code)}/secret/0/c`);
+  // Dans chaque groupe, le premier répond juste immédiatement, les autres juste plus tard.
+  for (const g of groups) {
+    await players[g[0]].store.answer(code, '0', correct);
+  }
+  tick(1000);
+  for (const g of groups) for (const uid of g.slice(1)) await players[uid].store.answer(code, '0', correct);
+  assert.ok(await late.store.answer(code, '0', correct), 'un spectateur peut répondre');
+  await denied(players.a.db.set(`${game(code)}/battle/lives/a`, 5));
+  assert.ok(await host.store.revealQuestion(code));
+  const lives = server.read(`${game(code)}/battle/lives`);
+  const alive = Object.keys(lives).filter((uid) => lives[uid] > 0);
+  assert.equal(alive.length, 2, 'le premier de chaque groupe survit');
+  assert.equal(lives.late, undefined);
+  for (const g of groups) assert.equal(server.read(`${game(code)}/battle/results/0/${g[1]}/reason`), 'slower');
+  // Question suivante : les deux survivants s'affrontent, un seul a juste.
+  assert.ok(await host.store.openQuestion(code, 1));
+  assert.deepEqual(asList(server.read(`${game(code)}/battle/duels/1`)).map(asList).map((g) => g.sort()), [alive.sort()]);
+  const c1 = server.read(`${game(code)}/secret/1/c`);
+  await players[alive[0]].store.answer(code, '1', c1);
+  await players[alive[1]].store.answer(code, '1', (c1 + 1) % 4);
+  assert.ok(await host.store.revealQuestion(code));
+  assert.deepEqual(server.read(`${game(code)}/battle/winners`), { [alive[0]]: true });
+  assert.equal(server.read(`${game(code)}/battle/out/${alive[1]}`), 1);
+  assert.ok(await host.store.endGame(code));
+});
+
+test('battle royale : les derniers tombent ensemble, question subsidiaire puis ex æquo', async () => {
+  const { server, make } = setup();
+  const host = make('host');
+  const id = await host.store.saveTheme({ title: 'Battle', questions: QUESTIONS });
+  const code = await host.store.createGame(id, 10, { mode: 'battle', lives: 1 });
+  const a = make('a');
+  const b = make('b');
+  await a.store.join(code, 'A', '🦊');
+  await b.store.join(code, 'B', '🐼');
+  await host.store.openQuestion(code, 0);
+  const c0 = server.read(`${game(code)}/secret/0/c`);
+  await a.store.answer(code, '0', (c0 + 1) % 4);
+  assert.ok(await host.store.revealQuestion(code));
+  assert.deepEqual(server.read(`${game(code)}/battle/sudden`), { a: true, b: true });
+  assert.equal(server.read(`${game(code)}/battle/winners`), null);
+  await host.store.openQuestion(code, 1);
+  assert.deepEqual(asList(server.read(`${game(code)}/battle/duels/1`)).map(asList), [['a', 'b']]);
+  assert.ok(await host.store.revealQuestion(code));
+  assert.deepEqual(server.read(`${game(code)}/battle/winners`), { a: true, b: true });
+  assert.equal(server.read(`${game(code)}/battle/sudden`), null);
+});

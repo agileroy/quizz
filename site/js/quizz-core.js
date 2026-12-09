@@ -365,3 +365,152 @@ export function onlinePlayers(players) {
 export function plural(count, one, many) {
   return `${count} ${count > 1 ? many : one}`;
 }
+
+/* ------------------------------------------------------------ Battle royale */
+
+export const MODES = { classic: 'classic', battle: 'battle' };
+export const DEFAULT_LIVES = 3;
+export const MIN_LIVES = 1;
+export const MAX_LIVES = 5;
+export const BATTLE_QUESTIONS = 100; // questions écrites à la création (le thème repasse s'il est plus court)
+
+/**
+ * Questions d'une partie battle royale : tout le thème dans un ordre au hasard, puis à nouveau (nouvel ordre,
+ * réponses remélangées) jusqu'à `total` questions, pour que la partie aille jusqu'au dernier survivant.
+ */
+export function pickBattleQuestions(questions, total = BATTLE_QUESTIONS, random = Math.random) {
+  const out = [];
+  while (out.length < total) out.push(...pickQuestions(questions, questions.length, random));
+  return out.slice(0, total);
+}
+
+/**
+ * Apairage d'une question : groupes de 2 joueurs vivants, un trio si leur nombre est impair, un seul joueur
+ * s'il est seul. Évite de remettre face à face des joueurs déjà adversaires à la question précédente
+ * (`previous` : liste de groupes), en essayant plusieurs tirages et en gardant le moins répétitif.
+ */
+export function pairPlayers(uids, previous = [], random = Math.random, tries = 40) {
+  const list = [...uids];
+  if (list.length <= 1) return list.length ? [list] : [];
+  const met = new Set();
+  for (const group of previous) for (const a of group) for (const b of group) if (a !== b) met.add(`${a}|${b}`);
+  const groupsOf = (order) => {
+    const groups = [];
+    for (let i = 0; i + 1 < order.length; i += 2) groups.push([order[i], order[i + 1]]);
+    if (order.length % 2) groups[groups.length - 1].push(order[order.length - 1]);
+    return groups;
+  };
+  const cost = (groups) => groups.reduce((sum, g) => sum + g.filter((a, i) => g.slice(i + 1).some((b) => met.has(`${a}|${b}`))).length, 0);
+  let best = null;
+  let bestCost = Infinity;
+  for (let t = 0; t < tries && bestCost > 0; t += 1) {
+    const groups = groupsOf(shuffle(list, random));
+    const c = cost(groups);
+    if (c < bestCost) { best = groups; bestCost = c; }
+  }
+  return best;
+}
+
+/**
+ * Résout une question de battle royale.
+ * - groupes ordinaires : chaque mauvaise réponse (ou absence de réponse) coûte une vie ; s'il y a au moins deux
+ *   bonnes réponses, la plus lente coûte une vie (personne ne perd en cas d'égalité parfaite de temps) ;
+ * - si tous les joueurs encore en vie tombent à 0 sur cette question, aucun n'est éliminé : ils jouent une
+ *   question subsidiaire (`sudden`) ;
+ * - question subsidiaire (`sudden` fourni) : le plus rapide parmi les bonnes réponses gagne seul ; si personne n'a
+ *   juste, les finalistes sont ex æquo.
+ * Renvoie { lives, results: { uid → { lost, reason, lives } }, out: [uid éliminés], winners: [uid] | null, sudden: [uid] | null }.
+ * Raisons : 'wrong' (mauvaise réponse), 'none' (pas de réponse), 'slower' (plus lent), 'won' (duel gagné),
+ * 'tie' (égalité parfaite), 'alone' (sans adversaire), 'sudden-won', 'sudden-lost', 'sudden-tie'.
+ */
+export function resolveBattle({ groups, answers, correct, lives, sudden = null }) {
+  const answerOf = (uid) => {
+    const a = answers?.[uid];
+    return a && Number.isInteger(a.choice) ? a : null;
+  };
+  const isRight = (uid) => answerOf(uid)?.choice === correct;
+  const results = {};
+  const nextLives = { ...lives };
+
+  if (sudden?.length) {
+    const right = sudden.filter(isRight).sort((a, b) => answerOf(a).at - answerOf(b).at);
+    let winners;
+    if (!right.length) winners = [...sudden];
+    else winners = right.filter((uid) => answerOf(uid).at === answerOf(right[0]).at);
+    for (const uid of sudden) {
+      const won = winners.includes(uid);
+      results[uid] = { lost: !won, reason: !right.length ? 'sudden-tie' : (won ? (winners.length > 1 ? 'sudden-tie' : 'sudden-won') : 'sudden-lost'), lives: 0 };
+    }
+    return { lives: nextLives, results, out: sudden.filter((uid) => !winners.includes(uid)), winners, sudden: null };
+  }
+
+  for (const group of groups) {
+    if (group.length === 1) {
+      const [uid] = group;
+      const ok = isRight(uid);
+      results[uid] = { lost: !ok, reason: ok ? 'alone' : (answerOf(uid) ? 'wrong' : 'none') };
+      continue;
+    }
+    const right = group.filter(isRight);
+    let slowest = [];
+    if (right.length >= 2) {
+      const times = right.map((uid) => answerOf(uid).at);
+      const max = Math.max(...times);
+      const min = Math.min(...times);
+      if (max !== min) slowest = right.filter((uid) => answerOf(uid).at === max);
+    }
+    for (const uid of group) {
+      if (!isRight(uid)) results[uid] = { lost: true, reason: answerOf(uid) ? 'wrong' : 'none' };
+      else if (slowest.includes(uid)) results[uid] = { lost: true, reason: 'slower' };
+      else results[uid] = { lost: false, reason: right.length >= 2 && !slowest.length ? 'tie' : 'won' };
+    }
+  }
+  const alive = Object.keys(lives).filter((uid) => lives[uid] > 0);
+  for (const uid of alive) if (results[uid]?.lost) nextLives[uid] = Math.max(0, lives[uid] - 1);
+  const stillAlive = alive.filter((uid) => nextLives[uid] > 0);
+  const fallen = alive.filter((uid) => nextLives[uid] === 0);
+  for (const uid of Object.keys(results)) results[uid].lives = nextLives[uid] ?? 0;
+  if (!stillAlive.length && fallen.length > 1) {
+    return { lives: nextLives, results, out: [], winners: null, sudden: fallen };
+  }
+  return {
+    lives: nextLives, results, out: fallen,
+    winners: stillAlive.length === 1 ? stillAlive : (!stillAlive.length ? fallen : null),
+    sudden: null,
+  };
+}
+
+/**
+ * Classement final d'une battle royale : vainqueurs (rang 1), puis par question d'élimination,
+ * de la plus tardive à la plus précoce (même question : même rang). Les spectateurs n'y figurent pas.
+ */
+export function battleRanking(players, battle) {
+  const winners = new Set(Object.keys(battle?.winners ?? {}));
+  const out = battle?.out ?? {};
+  const rows = Object.keys(battle?.lives ?? {}).filter((uid) => players?.[uid]?.pseudo).map((uid) => ({
+    uid, pseudo: players[uid].pseudo, avatar: players[uid].avatar ?? AVATARS[0],
+    lives: battle.lives[uid], winner: winners.has(uid), out: typeof out[uid] === 'number' ? out[uid] : null,
+  }));
+  const key = (r) => (r.winner ? Infinity : (r.out === null ? 1e6 + r.lives : r.out));
+  rows.sort((a, b) => key(b) - key(a) || a.pseudo.localeCompare(b.pseudo));
+  rows.forEach((row, i) => { row.rank = i && key(rows[i - 1]) === key(row) ? rows[i - 1].rank : i + 1; });
+  return rows;
+}
+
+/** Texte du résultat d'un duel pour le joueur, à partir de la raison et des adversaires. */
+export function duelMessage(result, opponents) {
+  const names = opponents.map((o) => o.pseudo);
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} et ${names.at(-1)}` : (names[0] ?? '');
+  switch (result?.reason) {
+    case 'won': return names.length ? `Tu gagnes ton duel contre ${list} !` : 'Bonne réponse !';
+    case 'tie': return 'Égalité parfaite : personne ne perd de cœur.';
+    case 'slower': return `Tu perds un cœur : ${names.length > 1 ? 'tu as été le plus lent' : `${list} a répondu plus vite`}.`;
+    case 'wrong': return 'Mauvaise réponse : tu perds un cœur.';
+    case 'none': return 'Pas de réponse : tu perds un cœur.';
+    case 'alone': return 'Pas d\'adversaire à cette question.';
+    case 'sudden-won': return 'Tu remportes la question subsidiaire !';
+    case 'sudden-lost': return 'Question subsidiaire perdue.';
+    case 'sudden-tie': return 'Toujours à égalité : ex æquo !';
+    default: return '';
+  }
+}

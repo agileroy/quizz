@@ -583,3 +583,65 @@ button.player-pill:hover { border-color: var(--bad); }
 #theme-toggle .icon-sun { display: none; }
 :root[data-theme="dark"] #theme-toggle .icon-sun { display: block; }
 :root[data-theme="dark"] #theme-toggle .icon-moon { display: none; }
+
+/* ---------------------------------------------------------------- Battle royale */
+
+.mode-picker { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
+.mode-picker legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
+.mode-choice {
+  display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 2px solid var(--line); border-radius: 12px;
+  background: var(--paper); cursor: pointer; box-shadow: 2px 2px 0 var(--drop); font-weight: 400;
+}
+.mode-choice input { width: auto; min-height: 0; margin-top: 4px; accent-color: var(--quiz); }
+.mode-choice span { display: flex; flex-direction: column; gap: 2px; }
+.mode-choice small { color: var(--muted); }
+.mode-choice:has(input:checked) { background: var(--yellow); color: var(--on-bright); box-shadow: 4px 4px 0 var(--drop); }
+.mode-choice:has(input:checked) small { color: var(--on-bright); }
+
+.hearts { display: inline-flex; gap: 1px; font-size: 1.05em; line-height: 1; letter-spacing: 0; }
+.heart { color: var(--muted); opacity: 0.55; }
+.heart.is-full { color: var(--quiz); opacity: 1; text-shadow: 1px 1px 0 var(--drop); }
+.heart.is-breaking { color: var(--quiz); opacity: 1; animation: heartbreak 1.2s ease forwards; display: inline-block; }
+@keyframes heartbreak { 0% { transform: scale(1); } 30% { transform: scale(1.6) rotate(-12deg); } 100% { transform: scale(0.9) rotate(20deg); opacity: 0.25; color: var(--muted); } }
+
+.duels { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.duel {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; padding: 10px 12px;
+  border: 3px solid var(--line); border-radius: 14px; background: var(--paper); box-shadow: 3px 3px 0 var(--drop);
+}
+.duels.is-sudden .duel { background: var(--yellow); color: var(--on-bright); }
+.duel { flex-wrap: nowrap; }
+.duel-player { display: inline-flex; flex-direction: column; align-items: center; gap: 3px; font-weight: 800; min-width: 0; flex: 1 1 0; text-align: center; }
+.duel-player .avatar { width: 34px; height: 34px; font-size: 20px; }
+.duel-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.duel-vs { flex: none; }
+.duel-reason { white-space: nowrap; font-size: 0.75rem; font-weight: 800; padding: 1px 8px; border: 2px solid var(--line); border-radius: 999px; background: var(--surface-2); }
+.duel-player.has-answered .duel-reason { background: var(--cyan); color: var(--on-bright); }
+.duel-player.is-winner .duel-reason { background: var(--good); color: #fff; }
+.duel-player.is-loser .duel-reason { background: var(--bad); color: #fff; }
+.duel-player.is-loser .avatar { filter: grayscale(0.6); }
+.duel-vs { font-weight: 900; font-size: 0.85rem; padding: 2px 6px; border: 2px solid var(--line); border-radius: 8px; background: var(--quiz); color: #fff; transform: rotate(-6deg); }
+
+.my-duel {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; padding: 8px 12px;
+  border: 3px solid var(--line); border-radius: 14px; background: var(--paper); box-shadow: 3px 3px 0 var(--drop); text-align: center;
+}
+.my-duel.is-spectator { font-weight: 600; }
+.my-duel { flex-wrap: wrap; }
+.my-duel .duel-player { flex: 0 1 auto; min-width: 5em; }
+.my-duel-label { width: 100%; font-size: 0.8rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+
+.duel-line {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 14px; text-align: center;
+  border: 3px solid var(--line); border-radius: 14px; background: var(--paper); box-shadow: 3px 3px 0 var(--drop); font-weight: 800; font-size: 1.1rem;
+}
+.duel-line.is-won { background: var(--good-soft); }
+.duel-line.is-lost { background: var(--bad-soft); }
+.duel-line .hearts { font-size: 1.6rem; }
+
+.board-row.survivor .board-rank { color: var(--quiz); }
+.board-row.survivor .hearts { font-size: 1.4em; }
+.board-row.survivor.is-out { opacity: 0.6; box-shadow: none; }
+.board-row.survivor.is-out .board-rank { color: var(--muted); }
+.board-row.survivor.is-winner { background: var(--yellow); color: var(--on-bright); }
+.survivor-out { font-size: 0.8em; font-weight: 700; color: var(--muted); }

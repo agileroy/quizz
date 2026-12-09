@@ -30,5 +30,18 @@ La bonne réponse SHALL être révélée à la fin du compte à rebours, dès qu
 ### Requirement: Classement et podium
 Après chaque révélation, l'animateur SHALL afficher le classement (10 premiers) : scores avant la question, puis montée des scores et glissement vers le nouvel ordre, avec les points gagnés et, à partir de la deuxième question, les places gagnées ou perdues. Après la dernière question, le podium (3 premiers) puis le reste du classement SHALL s'afficher, avec confettis. L'animateur SHALL pouvoir rejouer le même thème.
 
+### Requirement: Battle royale
+L'animateur SHALL pouvoir choisir, avec le thème, le mode « Classique » ou « Battle royale » ; en battle royale, il SHALL régler le nombre de vies (1 à 5, 3 par défaut) au lieu du nombre de questions. Les joueurs présents à la première question SHALL recevoir ces vies ; les autres SHALL être spectateurs. À chaque question, les survivants SHALL être apairés au hasard, en trio si leur nombre est impair, en évitant si possible l'adversaire de la question précédente. Dans chaque groupe, une mauvaise réponse ou une absence de réponse SHALL coûter un cœur, et, s'il y a au moins deux bonnes réponses, la plus lente SHALL coûter un cœur (personne en cas d'égalité parfaite). Un joueur à 0 cœur SHALL être éliminé ; il SHALL pouvoir continuer à répondre sans effet sur la partie. La partie SHALL continuer jusqu'au dernier survivant. Si tous les survivants tombent à 0 sur la même question, ils SHALL jouer une question subsidiaire : le plus rapide à répondre juste gagne, et si personne n'a juste, ils sont ex æquo. L'animateur SHALL voir les duels pendant la question (qui a répondu) et à la révélation (qui perd un cœur et pourquoi), puis les survivants à la place du classement, puis le podium ; chaque joueur SHALL voir son adversaire et le résultat de son duel.
+
+#### Scenario: Les deux ont juste
+- **GIVEN** Léa et Tom en duel, à 3 cœurs
+- **WHEN** les deux donnent la bonne réponse, Tom après Léa
+- **THEN** Tom passe à 2 cœurs et Léa garde ses 3 cœurs
+
+#### Scenario: Derniers à égalité
+- **GIVEN** Léa et Tom seuls survivants, à 1 cœur
+- **WHEN** les deux se trompent
+- **THEN** personne n'est éliminé et une question subsidiaire les départage
+
 ### Requirement: Sons
 L'écran de l'animateur SHALL jouer un tic-tac pendant les 5 dernières secondes, un son à la fin du temps, à la révélation, à l'arrivée d'un joueur et une fanfare au podium, coupables depuis l'en-tête. Une musique d'attente SHALL pouvoir être activée (désactivée par défaut). Les réglages SHALL être mémorisés dans le navigateur. Les sons SHALL être synthétisés, sans fichier audio.

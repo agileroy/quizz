@@ -70,7 +70,16 @@
             <label class="field"><span>Thème</span>
               <select id="theme-select" required></select>
             </label>
-            <label class="field field-count"><span>Nombre de questions</span>
+            <fieldset class="mode-picker">
+              <legend>Mode de jeu</legend>
+              <label class="mode-choice"><input type="radio" name="mode" value="classic" checked><span><strong>Classique</strong><small>Points selon la justesse et la rapidité, classement à chaque question.</small></span></label>
+              <label class="mode-choice"><input type="radio" name="mode" value="battle"><span><strong>Battle royale</strong><small>Un duel à chaque question : le plus lent ou celui qui se trompe perd un cœur. Le dernier en vie gagne.</small></span></label>
+            </fieldset>
+            <label class="field field-count" id="lives-field" hidden><span>Vies par joueur</span>
+              <input id="lives-input" type="number" inputmode="numeric" min="1" max="5" value="3" required>
+              <small class="muted">de 1 à 5 ; on joue jusqu'au dernier survivant</small>
+            </label>
+            <label class="field field-count" id="count-field"><span>Nombre de questions</span>
               <input id="count-input" type="number" inputmode="numeric" min="1" max="500" value="10" required>
               <small class="muted" id="count-hint"></small>
             </label>
@@ -177,6 +186,7 @@
         <h1 class="question-text" id="hq-text"></h1>
         <ol class="answers answers-host" id="hq-answers"></ol>
         <p class="explanation" id="hq-explanation" hidden></p>
+        <ul class="duels" id="hq-duels" hidden></ul>
         <div class="host-actions">
           <button type="button" class="button button-ghost" id="hq-reveal">Révéler maintenant</button>
           <button type="button" class="button button-primary button-large" id="hq-scores" hidden>Voir le classement</button>
@@ -240,6 +250,7 @@
           <span class="me-chip" id="pq-me"></span>
         </div>
         <div class="timebar" aria-hidden="true"><span id="pq-timebar"></span></div>
+        <div class="my-duel" id="pq-duel" hidden></div>
         <h1 class="question-text question-text-player" id="pq-text"></h1>
         <ol class="answers answers-player" id="pq-answers"></ol>
         <p class="answer-status" id="pq-status" role="status"></p>
@@ -251,6 +262,7 @@
           <p class="verdict-title" id="pr-title"></p>
           <p class="verdict-points" id="pr-points"></p>
         </div>
+        <p class="duel-line" id="pr-duel" hidden></p>
         <p class="correct-answer" id="pr-correct"></p>
         <p class="explanation" id="pr-explanation" hidden></p>
         <p class="rank-line" id="pr-rank"></p>

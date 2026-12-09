@@ -350,6 +350,12 @@
             },
             "$other": {
               ".validate": false
+            },
+            "mode": {
+              ".validate": "newData.isString() && newData.val().matches(/^(classic|battle)$/)"
+            },
+            "lives": {
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5 && newData.val() % 1 === 0"
             }
           },
           "questions": {
@@ -488,6 +494,64 @@
           },
           "$other": {
             ".validate": false
+          },
+          "battle": {
+            ".read": "auth != null",
+            ".write": "auth != null && root.child('quizz/expiry/' + $code + '/hostUid').val() === auth.uid",
+            "lives": {
+              "$uid": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5 && newData.val() % 1 === 0"
+              }
+            },
+            "duels": {
+              "$i": {
+                ".validate": "$i.matches(/^[0-9]{1,3}$/)",
+                "$g": {
+                  ".validate": "$g.matches(/^[0-9]{1,3}$/)",
+                  "$k": {
+                    ".validate": "$k.matches(/^[0-2]$/) && newData.isString() && newData.val().length >= 1 && newData.val().length <= 128"
+                  }
+                }
+              }
+            },
+            "results": {
+              "$i": {
+                ".validate": "$i.matches(/^[0-9]{1,3}$/)",
+                "$uid": {
+                  ".validate": "newData.hasChildren(['lost', 'reason', 'lives'])",
+                  "lost": {
+                    ".validate": "newData.isBoolean()"
+                  },
+                  "reason": {
+                    ".validate": "newData.isString() && newData.val().matches(/^(won|tie|slower|wrong|none|alone|sudden-won|sudden-lost|sudden-tie)$/)"
+                  },
+                  "lives": {
+                    ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5 && newData.val() % 1 === 0"
+                  },
+                  "$other": {
+                    ".validate": false
+                  }
+                }
+              }
+            },
+            "out": {
+              "$uid": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999 && newData.val() % 1 === 0"
+              }
+            },
+            "sudden": {
+              "$uid": {
+                ".validate": "newData.val() === true"
+              }
+            },
+            "winners": {
+              "$uid": {
+                ".validate": "newData.val() === true"
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         }
       }

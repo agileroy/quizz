@@ -2,7 +2,7 @@
 // L'animateur pilote la partie : son onglet ouvre les questions, révèle les réponses et compte les points.
 
 import {
-  AVATARS, DEFAULT_COUNT, LETTERS, STATUS, TEMPLATE_HEADERS, isValidCode, normalizeCode, parseQuestionRows, parseCsv,
+  AVATARS, DEFAULT_COUNT, LETTERS, STATUS, MODES, DEFAULT_LIVES, battleRanking, duelMessage, TEMPLATE_HEADERS, isValidCode, normalizeCode, parseQuestionRows, parseCsv,
   jsonRows, templateSheets, themeSheets, titleFromFileName, leaderboard, remainingSeconds, onlinePlayers, plural, validatePseudo,
 } from './quizz-core.js?v=__VERSION__';
 import { asList } from './quizz-store.js?v=__VERSION__';
@@ -116,6 +116,29 @@ export function showFatal(message) {
   banner.textContent = message;
   banner.hidden = false;
 }
+
+/* ------------------------------------------------------------ Battle royale (commun) */
+
+/** Cœurs : `lives` pleins sur `max`. */
+function hearts(lives, max, { broken = false } = {}) {
+  const box = el('span', { class: 'hearts', 'aria-label': `${lives} ${lives > 1 ? 'vies' : 'vie'}` });
+  for (let i = 0; i < max; i += 1) {
+    const full = i < lives;
+    const breaking = broken && i === lives;
+    box.append(el('span', { class: `heart${full ? ' is-full' : ''}${breaking ? ' is-breaking' : ''}`, 'aria-hidden': 'true', text: full || breaking ? '♥' : '♡' }));
+  }
+  return box;
+}
+
+function playerTag(player, lives, max, options = {}) {
+  return el('span', { class: 'duel-player' }, [
+    el('span', { class: 'avatar', text: player?.avatar ?? '❔' }),
+    el('span', { class: 'duel-name', text: player?.pseudo ?? '?' }),
+    hearts(lives, max, options),
+  ]);
+}
+
+const isBattle = (meta) => meta?.mode === MODES.battle;
 
 /* ------------------------------------------------------------ Classement (commun) */
 
@@ -301,6 +324,23 @@ export async function startApp(store, { demo = false } = {}) {
   }
 
   $('theme-select').addEventListener('change', () => { delete $('count-input').dataset.touched; updateCount(); });
+  const MODE_KEY = 'quizz.mode';
+  function selectedMode() {
+    return document.querySelector('input[name="mode"]:checked')?.value ?? MODES.classic;
+  }
+  function syncMode() {
+    const battle = selectedMode() === MODES.battle;
+    $('lives-field').hidden = !battle;
+    $('count-field').hidden = battle;
+    try { localStorage.setItem(MODE_KEY, selectedMode()); } catch { /* stockage indisponible */ }
+  }
+  for (const radio of document.querySelectorAll('input[name="mode"]')) radio.addEventListener('change', syncMode);
+  try {
+    const saved = localStorage.getItem(MODE_KEY);
+    const radio = document.querySelector(`input[name="mode"][value="${saved}"]`);
+    if (radio) radio.checked = true;
+  } catch { /* stockage indisponible */ }
+  syncMode();
   $('count-input').addEventListener('input', () => { $('count-input').dataset.touched = '1'; });
 
   $('create-form').addEventListener('submit', async (event) => {
@@ -310,7 +350,7 @@ export async function startApp(store, { demo = false } = {}) {
     const theme = themes.find((t) => t.id === id);
     const count = Math.round(Number($('count-input').value));
     if (!theme) return;
-    if (!Number.isFinite(count) || count < 1 || count > theme.count) {
+    if (selectedMode() === MODES.classic && (!Number.isFinite(count) || count < 1 || count > theme.count)) {
       $('home-error').textContent = `Nombre de questions : entre 1 et ${theme.count}.`;
       $('home-error').hidden = false;
       return;
@@ -318,7 +358,7 @@ export async function startApp(store, { demo = false } = {}) {
     $('create-submit').disabled = true;
     try {
       store_(LAST_THEME_KEY, id);
-      const code = await store.createGame(id, count);
+      const code = await store.createGame(id, count, { mode: selectedMode(), lives: Number($('lives-input').value) || DEFAULT_LIVES });
       go({ animer: code });
     } catch (error) {
       $('home-error').textContent = error?.message || 'Création impossible : réessayez.';
@@ -557,7 +597,9 @@ export async function startApp(store, { demo = false } = {}) {
       const list = Object.entries(players()).sort(([, a], [, b]) => (a.joinedAt ?? 0) - (b.joinedAt ?? 0));
       const online = new Set(onlinePlayers(data.players));
       $('lobby-theme').textContent = meta().title;
-      $('lobby-meta').textContent = `${plural(meta().total, 'question', 'questions')} · plus on répond vite et juste, plus on marque de points`;
+      $('lobby-meta').textContent = isBattle(meta())
+        ? `Battle royale · ${plural(meta().lives, 'vie', 'vies')} · un duel à chaque question, le dernier en vie gagne`
+        : `${plural(meta().total, 'question', 'questions')} · plus on répond vite et juste, plus on marque de points`;
       // Rendu par joueur : une pastille existante est mise à jour, pas recréée (son animation d'arrivée ne rejoue pas).
       const cloud = $('lobby-players');
       const existing = new Map([...cloud.children].map((node) => [node.dataset.uid, node]));
@@ -585,7 +627,7 @@ export async function startApp(store, { demo = false } = {}) {
       const question = questions()[i];
       if (!question) return;
       builtFor = i;
-      $('hq-index').textContent = `Question ${i + 1} / ${meta().total}`;
+      renderIndex();
       $('hq-text').textContent = question.q;
       $('hq-answers').replaceChildren(...asList(question.a).map((text, n) => answerTile(text, n)));
       $('hq-answers').classList.remove('is-revealed');
@@ -607,7 +649,12 @@ export async function startApp(store, { demo = false } = {}) {
       const total = Object.keys(players()).length;
       const count = Object.keys(answers).length;
       $('hq-answered').textContent = `${count} / ${plural(total, 'réponse', 'réponses')}`;
-      const online = onlinePlayers(data.players).filter((uid) => players()[uid]);
+      let online = onlinePlayers(data.players).filter((uid) => players()[uid]);
+      if (isBattle(meta())) {
+        const fighting = new Set(currentGroups().flat());
+        online = online.filter((uid) => fighting.has(uid));
+        renderDuels();
+      }
       if (online.length && online.every((uid) => answers[uid]) && !revealing) {
         setTimeout(() => reveal(), 600);
       }
@@ -670,6 +717,67 @@ export async function startApp(store, { demo = false } = {}) {
       return leaderboard(players(), data.scores);
     }
 
+    function renderIndex() {
+      const i = index();
+      const sudden = Object.keys(data.battle?.sudden ?? {}).length > 0
+        || Object.values(data.battle?.results?.[i] ?? {}).some((r) => r?.reason?.startsWith('sudden'));
+      $('hq-index').textContent = isBattle(meta())
+        ? (sudden ? 'Question subsidiaire' : `Question ${i + 1} · ${plural(alive().length + (meta().status === STATUS.question ? 0 : Object.keys(data.battle?.out ?? {}).filter((uid) => data.battle.out[uid] === i).length), 'survivant', 'survivants')}`)
+        : `Question ${i + 1} / ${meta().total}`;
+    }
+
+    function alive() {
+      const lives = data.battle?.lives ?? {};
+      return Object.keys(lives).filter((uid) => lives[uid] > 0);
+    }
+
+    function currentGroups() {
+      return asList(data.battle?.duels?.[index()]).map(asList);
+    }
+
+    /** Duels de la question : face à face, qui a déjà répondu, puis à la révélation qui perd un cœur. */
+    function renderDuels() {
+      const list = $('hq-duels');
+      if (!isBattle(meta())) { list.hidden = true; return; }
+      const groups = currentGroups();
+      const results = data.battle?.results?.[index()] ?? {};
+      const revealed = meta().status !== STATUS.question;
+      const max = meta().lives ?? DEFAULT_LIVES;
+      const sudden = Object.keys(data.battle?.sudden ?? {}).length > 0 || Object.values(results).some((r) => r?.reason?.startsWith('sudden'));
+      list.hidden = !groups.length;
+      list.classList.toggle('is-sudden', sudden);
+      list.replaceChildren(...groups.map((group) => el('li', { class: `duel${group.length > 2 ? ' is-trio' : ''}` }, group.flatMap((uid, n) => {
+        const r = results[uid];
+        const lives = revealed && r ? r.lives : (data.battle?.lives?.[uid] ?? 0);
+        const tag = playerTag(players()[uid], sudden ? 0 : lives, sudden ? 0 : max, { broken: revealed && r?.lost && !sudden });
+        tag.classList.toggle('has-answered', !revealed && Boolean(answers[uid]));
+        tag.classList.toggle('is-loser', revealed && Boolean(r?.lost));
+        tag.classList.toggle('is-winner', revealed && r && !r.lost);
+        if (revealed && r) tag.append(el('span', { class: 'duel-reason', text: { won: 'gagne', tie: 'égalité', slower: 'trop lent', wrong: 'faux', none: 'sans réponse', alone: 'seul', 'sudden-won': 'gagne', 'sudden-lost': 'perd', 'sudden-tie': 'ex æquo' }[r.reason] ?? '' }));
+        else if (!revealed) tag.append(el('span', { class: 'duel-reason', text: answers[uid] ? 'a répondu' : '…' }));
+        return n ? [el('span', { class: 'duel-vs', text: 'VS' }), tag] : [tag];
+      }))));
+    }
+
+    /** Survivants et éliminés (remplace le classement en battle royale). */
+    function renderSurvivors() {
+      const max = meta().lives ?? DEFAULT_LIVES;
+      const ranking = battleRanking(players(), data.battle);
+      const results = data.battle?.results?.[index()] ?? {};
+      $('hs-board').classList.add('is-settled');
+      $('hs-board').replaceChildren(...ranking.map((row) => {
+        const out = row.out !== null;
+        return el('li', { class: `board-row survivor${out ? ' is-out' : ''}${row.winner ? ' is-winner' : ''}` }, [
+          el('span', { class: 'board-rank', text: out ? '✕' : '♥' }),
+          el('span', { class: 'avatar', text: row.avatar }),
+          el('span', { class: 'board-name' }, [el('span', { text: row.pseudo })]),
+          el('span', { class: 'board-score' }, out
+            ? el('span', { class: 'survivor-out', text: row.out === index() ? 'éliminé·e à l\'instant' : `éliminé·e à la question ${row.out + 1}` })
+            : hearts(row.lives, max, { broken: Boolean(results[row.uid]?.lost) })),
+        ]);
+      }));
+    }
+
     function render() {
       const m = meta();
       if (!m) return;
@@ -697,19 +805,31 @@ export async function startApp(store, { demo = false } = {}) {
         const open = phase === STATUS.question;
         $('hq-reveal').hidden = !open;
         $('hq-scores').hidden = open;
+        renderDuels();
+        renderIndex();
         if (open) {
           renderQuestionLive();
           if (!frame) { frame = setInterval(tickTimer, 100); tickTimer(); }
         } else {
           if (firstTime) sounds.reveal();
           renderReveal();
-          $('hq-scores').textContent = index() + 1 >= m.total ? 'Voir le classement final' : 'Voir le classement';
+          $('hq-scores').textContent = isBattle(m)
+            ? (data.battle?.winners ? 'Voir le vainqueur' : 'Voir les survivants')
+            : (index() + 1 >= m.total ? 'Voir le classement final' : 'Voir le classement');
         }
         return;
       }
       if (phase === STATUS.scores) {
         showPhase('screen-host', 'host-scores');
         const last = index() + 1 >= m.total;
+        if (isBattle(m)) {
+          const done = Boolean(data.battle?.winners) || last;
+          const sudden = Object.keys(data.battle?.sudden ?? {}).length > 0;
+          $('hs-title').textContent = done ? 'Fin de la bataille' : (sudden ? 'Égalité : question subsidiaire !' : `Encore ${plural(alive().length, 'survivant', 'survivants')}`);
+          $('hs-next').textContent = done ? 'Voir le podium' : (sudden ? 'Question subsidiaire' : 'Question suivante');
+          renderSurvivors();
+          return;
+        }
         $('hs-title').textContent = last ? 'Classement final' : `Classement après ${plural(index() + 1, 'question', 'questions')}`;
         $('hs-next').textContent = last ? 'Voir le podium' : 'Question suivante';
         if (firstTime) { stopBoard?.(); stopBoard = animateBoard($('hs-board'), rows()); }
@@ -717,15 +837,34 @@ export async function startApp(store, { demo = false } = {}) {
       }
       if (phase === STATUS.end) {
         showPhase('screen-host', 'host-end');
-        const board = rows();
-        $('he-podium').replaceChildren(...board.filter((r) => r.rank <= 3).slice(0, 3).map((row, n) => el('li', { class: 'podium-step', 'data-rank': String(n + 1) }, [
-          el('span', { class: 'avatar', text: row.avatar }),
-          el('span', { class: 'podium-name', text: row.pseudo }),
-          el('span', { class: 'podium-score', text: `${points(row.total)} pts` }),
-          el('span', { class: 'podium-block', text: String(row.rank) }),
-        ])));
-        renderBoard($('he-board'), board.slice(3), { final: true });
-        $('he-board').hidden = board.length <= 3;
+        if (isBattle(m)) {
+          const ranking = battleRanking(players(), data.battle);
+          $('he-podium').replaceChildren(...ranking.slice(0, 3).map((row, n) => el('li', { class: 'podium-step', 'data-rank': String(n + 1) }, [
+            el('span', { class: 'avatar', text: row.avatar }),
+            el('span', { class: 'podium-name', text: row.pseudo }),
+            el('span', { class: 'podium-score', text: row.winner ? (ranking.filter((r) => r.winner).length > 1 ? 'Ex æquo' : 'Vainqueur') : `éliminé·e à la Q${row.out + 1}` }),
+            el('span', { class: 'podium-block', text: String(row.rank) }),
+          ])));
+          const rest = ranking.slice(3);
+          $('he-board').classList.add('is-final');
+          $('he-board').replaceChildren(...rest.map((row) => el('li', { class: 'board-row survivor is-out' }, [
+            el('span', { class: 'board-rank', text: String(row.rank) }),
+            el('span', { class: 'avatar', text: row.avatar }),
+            el('span', { class: 'board-name' }, [el('span', { text: row.pseudo })]),
+            el('span', { class: 'board-score' }, el('span', { class: 'survivor-out', text: `éliminé·e à la question ${row.out + 1}` })),
+          ])));
+          $('he-board').hidden = !rest.length;
+        } else {
+          const board = rows();
+          $('he-podium').replaceChildren(...board.filter((r) => r.rank <= 3).slice(0, 3).map((row, n) => el('li', { class: 'podium-step', 'data-rank': String(n + 1) }, [
+            el('span', { class: 'avatar', text: row.avatar }),
+            el('span', { class: 'podium-name', text: row.pseudo }),
+            el('span', { class: 'podium-score', text: `${points(row.total)} pts` }),
+            el('span', { class: 'podium-block', text: String(row.rank) }),
+          ])));
+          renderBoard($('he-board'), board.slice(3), { final: true });
+          $('he-board').hidden = board.length <= 3;
+        }
         if (firstTime && !ended) {
           ended = true;
           setTimeout(() => { sounds.fanfare(); launchConfetti(); }, 1700);
@@ -744,14 +883,14 @@ export async function startApp(store, { demo = false } = {}) {
     $('hs-next').onclick = async () => {
       const m = meta();
       $('hs-next').disabled = true;
-      if (index() + 1 >= m.total) await store.endGame(code);
+      if (index() + 1 >= m.total || (isBattle(m) && data.battle?.winners)) await store.endGame(code);
       else await store.openQuestion(code, index() + 1);
       $('hs-next').disabled = false;
     };
     $('he-replay').onclick = async () => {
       $('he-replay').disabled = true;
       try {
-        const next = await store.createGame(meta().themeId, meta().total);
+        const next = await store.createGame(meta().themeId, meta().total, { mode: meta().mode, lives: meta().lives });
         go({ animer: next });
       } catch (error) {
         $('he-replay').textContent = error?.message || 'Impossible : réessayez.';
@@ -885,8 +1024,9 @@ export async function startApp(store, { demo = false } = {}) {
       const question = asList(data.questions)[i];
       if (!question) return;
       builtFor = i;
-      $('pq-index').textContent = `Question ${i + 1} / ${meta().total}`;
+      $('pq-index').textContent = isBattle(meta()) ? `Question ${i + 1}` : `Question ${i + 1} / ${meta().total}`;
       $('pq-text').textContent = question.q;
+      renderMyDuel();
       $('pq-answers').replaceChildren(...asList(question.a).map((text, n) => {
         const tile = answerTile(text, n, 'button');
         tile.type = 'button';
@@ -932,6 +1072,41 @@ export async function startApp(store, { demo = false } = {}) {
       if (remaining <= 0) { clearInterval(frame); frame = null; renderAnswerState(); }
     }
 
+    /** Battle royale : mes vies, mon adversaire du tour, ou mon statut de spectateur. */
+    function battleState() {
+      const battle = data.battle ?? {};
+      const lives = battle.lives ?? {};
+      const inGame = Object.hasOwn(lives, store.uid);
+      const groups = asList(battle.duels?.[index()]).map(asList);
+      const group = groups.find((g) => g.includes(store.uid)) ?? null;
+      return { battle, lives, inGame, group, max: meta().lives ?? DEFAULT_LIVES, sudden: Object.keys(battle.sudden ?? {}) };
+    }
+
+    function renderMyDuel() {
+      const box = $('pq-duel');
+      if (!isBattle(meta())) { box.hidden = true; return; }
+      const { lives, inGame, group, max, sudden } = battleState();
+      box.hidden = false;
+      box.className = 'my-duel';
+      if (!inGame) {
+        box.classList.add('is-spectator');
+        box.replaceChildren(el('strong', { text: 'Spectateur' }), ' : tu es arrivé·e après le début, tu réponds pour le plaisir.');
+        return;
+      }
+      if (!group) {
+        box.classList.add('is-spectator');
+        box.replaceChildren(el('strong', { text: 'Éliminé·e' }), ' : tu peux continuer à répondre pour le plaisir.');
+        return;
+      }
+      const opponents = group.filter((uid) => uid !== store.uid);
+      const isSudden = sudden.length > 0 || group.length === sudden.length;
+      box.replaceChildren(
+        el('span', { class: 'my-duel-label', text: isSudden ? 'Question subsidiaire' : (opponents.length > 1 ? 'Ton trio' : (opponents.length ? 'Ton duel' : 'Seul en lice')) }),
+        playerTag(data.players?.[store.uid], isSudden ? 0 : lives[store.uid], isSudden ? 0 : max),
+        ...opponents.flatMap((uid) => [el('span', { class: 'duel-vs', text: 'VS' }), playerTag(data.players?.[uid], isSudden ? 0 : lives[uid], isSudden ? 0 : max)]),
+      );
+    }
+
     function myRow() {
       const board = leaderboard(Object.fromEntries(Object.entries(data.players ?? {}).filter(([, p]) => p?.pseudo)), data.scores);
       return { board, mine: board.find((r) => r.uid === store.uid) };
@@ -950,13 +1125,33 @@ export async function startApp(store, { demo = false } = {}) {
       $('pr-icon').setAttribute('href', state === 'good' ? '#icon-check' : '#icon-cross');
       $('pr-title').textContent = state === 'good' ? (score.streak >= 3 ? `Bonne réponse ! Série de ${score.streak} 🔥` : 'Bonne réponse !') : (state === 'bad' ? 'Raté !' : 'Pas de réponse');
       $('pr-points').textContent = `+${points(score?.last ?? 0)} points`;
+      const duelLine = $('pr-duel');
+      duelLine.hidden = true;
+      if (isBattle(meta())) {
+        const { battle, lives, inGame, group, max } = battleState();
+        const mineResult = battle.results?.[i]?.[store.uid];
+        if (inGame && group && mineResult) {
+          const opponents = group.filter((uid) => uid !== store.uid).map((uid) => data.players?.[uid] ?? { pseudo: '?' });
+          const sudden = mineResult.reason?.startsWith('sudden');
+          duelLine.hidden = false;
+          duelLine.className = `duel-line${mineResult.lost ? ' is-lost' : ' is-won'}`;
+          duelLine.replaceChildren(el('span', { text: duelMessage(mineResult, opponents) }), sudden ? '' : hearts(mineResult.lives, max, { broken: mineResult.lost }));
+          $('pr-points').textContent = sudden ? '' : (mineResult.lives ? `${plural(mineResult.lives, 'cœur restant', 'cœurs restants')}` : 'Éliminé·e !');
+        } else {
+          $('pr-points').textContent = inGame ? (lives[store.uid] > 0 ? '' : 'Éliminé·e · pour le plaisir') : 'Spectateur';
+        }
+      }
       $('pr-correct').replaceChildren('Bonne réponse : ', el('strong', { text: asList(question.a)[result.c] ?? '' }));
       $('pr-explanation').textContent = result.x ?? '';
       $('pr-explanation').hidden = !result.x;
       const { board, mine } = myRow();
       $('pr-rank').textContent = mine ? `${ordinal(mine.rank)} sur ${board.length} · ${points(mine.total)} points` : '';
       let list = $('player-result').querySelector('.board');
-      if (withBoard) {
+      if (isBattle(meta())) {
+        const alive = Object.values(data.battle?.lives ?? {}).filter((n) => n > 0).length;
+        $('pr-rank').textContent = data.battle?.winners ? 'La bataille est terminée !' : `${plural(alive, 'survivant', 'survivants')} en lice`;
+        list?.remove();
+      } else if (withBoard) {
         if (!list) { list = el('ol', { class: 'board board-compact' }); $('player-result').append(list); }
         renderBoard(list, board, { me: store.uid, limit: 5, final: true });
       } else list?.remove();
@@ -985,12 +1180,16 @@ export async function startApp(store, { demo = false } = {}) {
           showPhase('screen-player', 'player-wait');
           $('pw-avatar').textContent = mine.avatar;
           $('pw-pseudo').textContent = mine.pseudo;
+          $('pw-hint').textContent = isBattle(m)
+            ? `Battle royale · ${plural(m.lives ?? DEFAULT_LIVES, 'vie', 'vies')} : à chaque question, un duel. Le plus lent ou celui qui se trompe perd un cœur.`
+            : 'L\'animateur va bientôt lancer le quiz.';
           $('pw-players').replaceChildren(...Object.entries(data.players ?? {}).filter(([, p]) => p?.pseudo)
             .map(([, p]) => el('li', { class: 'player-pill' }, [el('span', { class: 'avatar', text: p.avatar }), p.pseudo])));
           break;
         case STATUS.question:
           showPhase('screen-player', 'player-question');
           if (builtFor !== index()) buildQuestion();
+          else renderMyDuel();
           renderAnswerState();
           if (!frame && remainingSeconds(m, store.serverNow()) > 0) { frame = setInterval(tickBar, 100); tickBar(); }
           break;
@@ -1002,6 +1201,23 @@ export async function startApp(store, { demo = false } = {}) {
           break;
         case STATUS.end: {
           showPhase('screen-player', 'player-end');
+          if (isBattle(m)) {
+            const ranking = battleRanking(data.players, data.battle);
+            const row = ranking.find((r) => r.uid === store.uid);
+            const coWinners = ranking.filter((r) => r.winner).length;
+            $('pe-rank').textContent = !row ? 'Partie terminée' : (row.winner ? (coWinners > 1 ? 'Ex æquo ! 🏆' : 'Victoire ! 🏆') : `${ordinal(row.rank)} sur ${ranking.length}`);
+            $('pe-total').textContent = row && !row.winner ? `Éliminé·e à la question ${row.out + 1}` : (row ? 'Dernier survivant' : '');
+            $('pe-board').classList.add('is-final');
+            $('pe-board').replaceChildren(...ranking.slice(0, 10).map((r) => el('li', { class: `board-row survivor${r.uid === store.uid ? ' is-me' : ''}${r.winner ? ' is-winner' : ' is-out'}` }, [
+              el('span', { class: 'board-rank', text: String(r.rank) }),
+              el('span', { class: 'avatar', text: r.avatar }),
+              el('span', { class: 'board-name' }, [el('span', { text: r.pseudo })]),
+              el('span', { class: 'board-score' }, el('span', { class: 'survivor-out', text: r.winner ? '🏆' : `Q${r.out + 1}` })),
+            ])));
+            if (row?.winner && lastResultFor !== 'end') launchConfetti();
+            lastResultFor = 'end';
+            break;
+          }
           const { board, mine: row } = myRow();
           $('pe-rank').textContent = row ? (row.rank === 1 ? 'Victoire ! 🏆' : `${ordinal(row.rank)} sur ${board.length}`) : 'Partie terminée';
           $('pe-total').textContent = row ? `${points(row.total)} points` : '';

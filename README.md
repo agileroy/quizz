@@ -10,6 +10,7 @@ Quiz à choix multiples façon Kahoot pour lancer une rétro, sans publicité : 
 - **Une partie** : l'animateur choisit un thème et un nombre de questions (10 par défaut), tirées au hasard ; les réponses sont mélangées à chaque partie. Il projette le code de 4 lettres, l'adresse (copiable) et le QR code (agrandissable d'un clic).
 - **Joueurs** : un pseudo (unique dans la partie, mémorisé dans le navigateur) et un avatar, sans compte. Chacun voit la question et les 4 réponses sur son écran, ce qui convient aux rétros à distance où l'écran partagé peut avoir du retard. Un retardataire peut rejoindre en cours de partie ; l'animateur peut retirer un joueur d'un clic.
 - **Déroulé** : l'animateur lance chaque question ; un compte à rebours (20 s par défaut, réglable par question de 5 à 120 s) tourne sur tous les écrans. La bonne réponse est révélée à la fin du temps, ou dès que tous les joueurs connectés ont répondu (« Révéler maintenant » pour abréger) : répartition des réponses, explication facultative, verdict et points de chacun sur son écran. Puis le classement animé, et à la fin le podium.
+- **Battle royale** (mode au choix, avec le thème, à la création) : chaque joueur a de 1 à 5 vies (3 par défaut). À chaque question, les survivants sont apairés au hasard (un trio si leur nombre est impair, en évitant l'adversaire précédent). Une mauvaise réponse ou une absence de réponse coûte un cœur ; si plusieurs ont juste, le plus lent perd un cœur (égalité parfaite : personne). On joue jusqu'au dernier survivant (le thème repasse s'il est épuisé). Si tous les survivants tombent sur la même question, ils jouent une question subsidiaire : le plus rapide à répondre juste gagne, sinon ex æquo. Les éliminés et les retardataires (arrivés après la première question) répondent pour le plaisir, sans effet. L'animateur voit les duels (qui a répondu, puis qui perd un cœur et pourquoi), la liste des survivants à la place du classement, et le podium ; chaque joueur voit son adversaire et le résultat de son duel.
 - **Points** : de 1 000 (réponse immédiate) à 500 (au dernier moment) pour une bonne réponse, 0 sinon. Une seule réponse par question, non modifiable.
 - **Sons** (écran de l'animateur) : tic-tac des 5 dernières secondes, révélation, arrivée d'un joueur, fanfare finale, synthétisés dans le navigateur (aucun fichier audio) ; musique d'attente facultative, désactivée par défaut. Les deux se coupent depuis l'en-tête.
 - **Purge** : les parties sont supprimées automatiquement après 24 heures.
@@ -48,7 +49,7 @@ Données de la branche `quizz` :
 quizz/themes/{id}/meta                       { title, description, count, updatedAt }
 quizz/themes/{id}/questions/{i}              { q, a: [4], c: 0-3, t, x? }
 quizz/expiry/{code}                          { createdAt, hostUid }   réservation du code, purge à 24 h
-quizz/games/{code}/meta                      { hostUid, createdAt, themeId, title, total, status, current, startedAt, duration }
+quizz/games/{code}/meta                      { hostUid, createdAt, themeId, title, total, status, current, startedAt, duration, mode, lives? }
 quizz/games/{code}/questions/{i}             { q, a: [4], t }          sans la bonne réponse
 quizz/games/{code}/secret/{i}                { c, x? }                 animateur seul
 quizz/games/{code}/reveals/{i}               { c, x?, counts: [4] }    écrit à la révélation
@@ -56,6 +57,10 @@ quizz/games/{code}/players/{uid}             { pseudo, avatar, joinedAt, connect
 quizz/games/{code}/pseudos/{clé}             uid                       pseudo unique dans la partie
 quizz/games/{code}/answers/{i}/{uid}         { choice, at }            une fois, pendant le compte à rebours
 quizz/games/{code}/scores/{uid}              { total, last, correct, answered, streak }   écrit par l'animateur
+quizz/games/{code}/battle/lives/{uid}        vies restantes (battle royale), écrit par l'animateur
+quizz/games/{code}/battle/duels/{i}          groupes de la question : [[uid, uid], [uid, uid, uid]]
+quizz/games/{code}/battle/results/{i}/{uid}  { lost, reason, lives }
+quizz/games/{code}/battle/out/{uid}          question d'élimination ; battle/sudden et battle/winners : { uid: true }
 ```
 
 ### Règles de sécurité : dans le dépôt `roti`

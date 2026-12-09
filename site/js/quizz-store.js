@@ -4,7 +4,8 @@
 // répond qu'une fois, pendant le compte à rebours, et ne voit la bonne réponse qu'à la révélation.
 
 import {
-  GAME_TTL_MS, STATUS, LIMITS, AVATARS, generateCode, isValidThemeId, themeId, pickQuestions,
+  GAME_TTL_MS, STATUS, LIMITS, AVATARS, MODES, DEFAULT_LIVES, MIN_LIVES, MAX_LIVES, BATTLE_QUESTIONS,
+  generateCode, isValidThemeId, themeId, pickQuestions, pickBattleQuestions, pairPlayers, resolveBattle,
   pseudoKey, cleanText, validatePseudo, scoreQuestion,
 } from './quizz-core.js?v=__VERSION__';
 
@@ -116,10 +117,13 @@ export function createQuizzStore(db, { random = cryptoRandom } = {}) {
      * Crée une partie de `count` questions tirées du thème ; le navigateur appelant en est l'animateur.
      * Les bonnes réponses et les explications restent dans `secret`, lisible par l'animateur seul.
      */
-    async createGame(id, count) {
+    async createGame(id, count, { mode = MODES.classic, lives = DEFAULT_LIVES } = {}) {
       const theme = await store.getTheme(id);
       if (!theme) throw new Error('Thème introuvable.');
-      const picked = pickQuestions(theme.questions, count, random);
+      const battle = mode === MODES.battle;
+      const picked = battle
+        ? pickBattleQuestions(theme.questions, BATTLE_QUESTIONS, random)
+        : pickQuestions(theme.questions, count, random);
       await store.sweepExpired();
       for (let attempt = 0; attempt < 20; attempt += 1) {
         const code = generateCode(random);
@@ -129,6 +133,8 @@ export function createQuizzStore(db, { random = cryptoRandom } = {}) {
         await db.update(gamePath(code), {
           meta: {
             hostUid: db.uid, createdAt, themeId: id, title: theme.title, total: picked.length, status: STATUS.lobby,
+            mode: battle ? MODES.battle : MODES.classic,
+            ...(battle ? { lives: Math.min(MAX_LIVES, Math.max(MIN_LIVES, Math.round(lives) || DEFAULT_LIVES)) } : {}),
           },
           questions: picked.map(({ q, a, t }) => ({ q, a, t })),
           secret: picked.map(({ c, x }) => (x ? { c, x } : { c })),
@@ -140,11 +146,28 @@ export function createQuizzStore(db, { random = cryptoRandom } = {}) {
 
     /** Ouvre la question `index` : le compte à rebours part de l'heure du serveur. */
     async openQuestion(code, index) {
-      const t = await db.get(`${gamePath(code)}/questions/${index}/t`);
-      if (typeof t !== 'number') return false;
-      return db.update(`${gamePath(code)}/meta`, {
-        status: STATUS.question, current: String(index), startedAt: db.TIMESTAMP, duration: t,
-      }).then(() => true, () => false);
+      const base = gamePath(code);
+      const [t, meta] = await Promise.all([db.get(`${base}/questions/${index}/t`), db.get(`${base}/meta`)]);
+      if (typeof t !== 'number' || !meta) return false;
+      const changes = {
+        'meta/status': STATUS.question, 'meta/current': String(index), 'meta/startedAt': db.TIMESTAMP, 'meta/duration': t,
+      };
+      if (meta.mode === MODES.battle) {
+        // Battle royale : vies données aux joueurs présents à la première question, puis apairage des survivants.
+        const battle = (await db.get(`${base}/battle`)) ?? {};
+        let lives = battle.lives;
+        if (!lives) {
+          const players = (await db.get(`${base}/players`)) ?? {};
+          lives = Object.fromEntries(Object.entries(players).filter(([, p]) => p?.pseudo).map(([uid]) => [uid, meta.lives ?? DEFAULT_LIVES]));
+          for (const [uid, n] of Object.entries(lives)) changes[`battle/lives/${uid}`] = n;
+        }
+        const sudden = Object.keys(battle.sudden ?? {});
+        const previous = asList(battle.duels?.[index - 1]).map(asList);
+        const alive = Object.keys(lives).filter((uid) => lives[uid] > 0);
+        const groups = sudden.length ? [sudden] : pairPlayers(alive, previous, random);
+        changes[`battle/duels/${index}`] = groups;
+      }
+      return db.update(base, changes).then(() => true, () => false);
     },
 
     /** Révèle la bonne réponse et compte les points de la question en cours (une seule écriture). */
@@ -165,6 +188,19 @@ export function createQuizzStore(db, { random = cryptoRandom } = {}) {
       if (secret.x) reveal.x = secret.x;
       const changes = { [`reveals/${index}`]: reveal, 'meta/status': STATUS.reveal };
       for (const [uid, score] of Object.entries(result.scores)) changes[`scores/${uid}`] = score;
+      if (meta.mode === MODES.battle) {
+        const battle = (await db.get(`${base}/battle`)) ?? {};
+        const sudden = Object.keys(battle.sudden ?? {});
+        const outcome = resolveBattle({
+          groups: asList(battle.duels?.[index]).map(asList), answers, correct: secret.c, lives: battle.lives ?? {},
+          sudden: sudden.length ? sudden : null,
+        });
+        for (const [uid, n] of Object.entries(outcome.lives)) changes[`battle/lives/${uid}`] = n;
+        for (const [uid, r] of Object.entries(outcome.results)) changes[`battle/results/${index}/${uid}`] = r;
+        for (const uid of outcome.out) changes[`battle/out/${uid}`] = Number(index);
+        changes['battle/sudden'] = outcome.sudden ? Object.fromEntries(outcome.sudden.map((uid) => [uid, true])) : null;
+        if (outcome.winners) changes['battle/winners'] = Object.fromEntries(outcome.winners.map((uid) => [uid, true]));
+      }
       return db.update(base, changes).then(() => true, () => false);
     },
 
@@ -172,8 +208,17 @@ export function createQuizzStore(db, { random = cryptoRandom } = {}) {
       return db.set(`${gamePath(code)}/meta/status`, STATUS.scores).then(() => true, () => false);
     },
 
-    endGame(code) {
-      return db.set(`${gamePath(code)}/meta/status`, STATUS.end).then(() => true, () => false);
+    /** Fin de partie ; en battle royale sans vainqueur désigné (questions épuisées), les survivants sont ex æquo. */
+    async endGame(code) {
+      const base = gamePath(code);
+      const changes = { 'meta/status': STATUS.end };
+      const battle = await db.get(`${base}/battle`).catch(() => null);
+      if (battle?.lives && !battle.winners) {
+        const alive = Object.keys(battle.lives).filter((uid) => battle.lives[uid] > 0);
+        const finalists = alive.length ? alive : Object.keys(battle.sudden ?? {});
+        if (finalists.length) changes['battle/winners'] = Object.fromEntries(finalists.map((uid) => [uid, true]));
+      }
+      return db.update(base, changes).then(() => true, () => false);
     },
 
     deleteGame(code) {
@@ -196,6 +241,7 @@ export function createQuizzStore(db, { random = cryptoRandom } = {}) {
         players: `${gamePath(code)}/players`,
         scores: `${gamePath(code)}/scores`,
         reveals: `${gamePath(code)}/reveals`,
+        battle: `${gamePath(code)}/battle`,
       }, callback);
     },
 
@@ -218,6 +264,7 @@ export function createQuizzStore(db, { random = cryptoRandom } = {}) {
         reveals: `${gamePath(code)}/reveals`,
         players: `${gamePath(code)}/players`,
         scores: `${gamePath(code)}/scores`,
+        battle: `${gamePath(code)}/battle`,
       }, callback);
     },
 
