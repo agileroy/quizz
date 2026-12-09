@@ -524,8 +524,7 @@ export async function startApp(store, { demo = false } = {}) {
     $('sound-toggle').hidden = false;
     $('music-toggle').hidden = false;
     syncSoundButtons();
-    const skin = document.documentElement.dataset.skin;
-    const joinUrl = absoluteUrl(skin && skin !== 'sobre' ? { partie: code, style: skin } : { partie: code });
+    const joinUrl = absoluteUrl({ partie: code });
     $('join-code').textContent = code;
     $('qr-code-text').textContent = code;
     $('join-url').textContent = joinUrl.replace(/^https?:\/\//, '');

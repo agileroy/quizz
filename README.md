@@ -31,13 +31,13 @@ Le VPN de l'entreprise (proxy Zscaler) bloque GitHub Pages et Firebase : jouer h
 
 ## Architecture
 
-Site statique (HTML/CSS/JavaScript, sans build) publié sur GitHub Pages, polices système, ni CDN ni traceur. Seul service tiers : Firebase Realtime Database (connexion anonyme), branche `quizz` du projet Firebase `roti-vleroy`, **partagé avec le [ROTI](https://github.com/agileroy/roti) et la [Météo du sprint](https://github.com/agileroy/meteo-sprint)**, joués dans les mêmes rétros.
+Site statique (HTML/CSS/JavaScript, sans build) publié sur GitHub Pages, polices système, ni CDN ni traceur. Style « pop » (bande dessinée : fond crème à pois, contours noirs épais, ombres décalées, autocollants A à D), sans thème sombre. Seul service tiers : Firebase Realtime Database (connexion anonyme), branche `quizz` du projet Firebase `roti-vleroy`, **partagé avec le [ROTI](https://github.com/agileroy/roti) et la [Météo du sprint](https://github.com/agileroy/meteo-sprint)**, joués dans les mêmes rétros.
 
 - `site/js/quizz-core.js` : logique pure (lecture des fichiers de questions, modèle Excel, tirage, points, classement), testée avec Node.js ;
 - `site/js/quizz-store.js` : actions sur la base (thèmes, création et pilotage d'une partie, réponses, présence) ;
 - `site/js/xlsx.js` : lecture et écriture de classeurs Excel sans bibliothèque ;
 - `site/js/firebase-db.js` (seul module qui parle à Firebase), `site/js/memory-db.js` (même interface en mémoire, pour les tests et le mode démo), `site/js/firebase-config.js` ;
-- `site/js/ui.js` : accueil, thèmes, vue animateur et vue joueur ; `site/js/sound.js` : sons et musique ; `site/js/confetti.js`, `site/js/theme.js` : confettis du podium, thème clair ou sombre ; `site/js/app.js` : point d'entrée ;
+- `site/js/ui.js` : accueil, thèmes, vue animateur et vue joueur ; `site/js/sound.js` : sons et musique ; `site/js/confetti.js` : confettis du podium ; `site/js/app.js` : point d'entrée ;
 - `site/vendor/qrcode-generator-1.4.4.js` : QR code de la partie (licence MIT).
 
 L'onglet de l'animateur pilote la partie : il ouvre les questions, révèle les réponses et compte les points. Les bonnes réponses restent dans `secret`, lisible par l'animateur seul, jusqu'à leur révélation.
