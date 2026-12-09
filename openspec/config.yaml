@@ -24,7 +24,7 @@ context: |
   Identité visuelle propre, choisie par l'auteur : style « pop » façon bande dessinée (fond crème à pois, contours
   noirs épais, ombres décalées, jaune #ffe14d, rose #ff4f8b, cyan #5ce1e6), polices système, sans thème sombre ;
   réponses en cartes blanches repérées par des autocollants A à D (jamais de tuiles de couleur ni de formes façon Kahoot) ;
-  sur l'écran de l'animateur, réponses en liste et compte à rebours en barre.
+  réponses en grille 2×2 (une colonne sur téléphone) ; compte à rebours en barre.
   Architecture : site/js/quizz-core.js logique pure testée avec Node.js ; site/js/quizz-store.js actions sur la base ;
   site/js/firebase-db.js seul module qui parle à Firebase, site/js/memory-db.js même interface en mémoire (tests et
   mode démo ?demo) ; site/js/ui.js interface. Interface en français, sans compte.

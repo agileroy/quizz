@@ -418,8 +418,6 @@ button.answer:disabled { cursor: default; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
-.answers-host { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-.answers-host .answer { min-height: 72px; }
 .answers-player li { display: flex; }
 .answers-player .answer { width: 100%; }
 
