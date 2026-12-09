@@ -1,0 +1,34 @@
+# Partie Specification
+
+## Purpose
+Déroulé d'une partie : création, salle d'attente, questions, révélation, classement et podium.
+
+## Requirements
+
+### Requirement: Création
+L'animateur SHALL choisir un thème et un nombre de questions (10 par défaut, au plus le nombre de questions du thème). Les questions SHALL être tirées au hasard et leurs réponses mélangées. La partie SHALL recevoir un code libre de 4 lettres (sans I, L ni O) ; son adresse et un QR code SHALL être affichés. Les parties de plus de 24 heures SHALL être supprimées automatiquement.
+
+### Requirement: Joueurs
+Un joueur SHALL rejoindre avec un pseudo (24 caractères au plus, unique dans la partie sans tenir compte des majuscules ni des accents) et un avatar, sans compte ; pseudo et avatar SHALL être mémorisés dans le navigateur et modifiables en salle d'attente. Un joueur SHALL pouvoir rejoindre une partie commencée. L'animateur SHALL pouvoir retirer un joueur.
+
+#### Scenario: Pseudo déjà pris
+- **GIVEN** Léa connectée à la partie
+- **WHEN** un autre joueur choisit le pseudo « lea »
+- **THEN** il est invité à choisir un autre pseudo
+
+### Requirement: Question
+Quand l'animateur ouvre une question, chaque joueur SHALL voir la question et les 4 réponses (couleur et forme) et un compte à rebours calé sur l'heure du serveur. Chaque joueur SHALL répondre au plus une fois, sans modification possible ; la base MUST refuser une réponse hors du temps imparti (plus 2 secondes de tolérance réseau), à une autre question que celle en cours, ou d'un spectateur sans pseudo. La bonne réponse MUST NOT être lisible par un joueur avant la révélation.
+
+### Requirement: Révélation et points
+La bonne réponse SHALL être révélée à la fin du compte à rebours, dès que tous les joueurs connectés ont répondu, ou quand l'animateur clique sur « Révéler maintenant ». L'animateur SHALL voir la répartition des réponses et l'explication ; chaque joueur SHALL voir son verdict, ses points, la bonne réponse, l'explication et son rang. Une bonne réponse SHALL rapporter de 1000 points (immédiate) à 500 (au dernier moment), une mauvaise ou une absence de réponse 0. Seul l'animateur MUST pouvoir écrire les scores.
+
+#### Scenario: Réponse à mi-temps
+- **GIVEN** une question de 20 secondes
+- **WHEN** un joueur donne la bonne réponse au bout de 10 secondes
+- **THEN** il marque 750 points
+
+### Requirement: Classement et podium
+Après chaque révélation, l'animateur SHALL afficher le classement (10 premiers) : scores avant la question, puis montée des scores et glissement vers le nouvel ordre, avec les points gagnés et, à partir de la deuxième question, les places gagnées ou perdues. Après la dernière question, le podium (3 premiers) puis le reste du classement SHALL s'afficher, avec confettis. L'animateur SHALL pouvoir rejouer le même thème.
+
+### Requirement: Sons
+L'écran de l'animateur SHALL jouer un tic-tac pendant les 5 dernières secondes, un son à la fin du temps, à la révélation, à l'arrivée d'un joueur et une fanfare au podium, coupables depuis l'en-tête. Une musique d'attente SHALL pouvoir être activée (désactivée par défaut). Les réglages SHALL être mémorisés dans le navigateur. Les sons SHALL être synthétisés, sans fichier audio.

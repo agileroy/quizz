@@ -1,0 +1,1003 @@
+// Interface : accueil, gestion des thèmes, vue animateur (projetée) et vue joueur.
+// L'animateur pilote la partie : son onglet ouvre les questions, révèle les réponses et compte les points.
+
+import {
+  AVATARS, DEFAULT_COUNT, LETTERS, STATUS, TEMPLATE_HEADERS, isValidCode, normalizeCode, parseQuestionRows, parseCsv,
+  jsonRows, templateSheets, themeSheets, titleFromFileName, leaderboard, remainingSeconds, onlinePlayers, plural, validatePseudo,
+} from './quizz-core.js?v=__VERSION__';
+import { asList } from './quizz-store.js?v=__VERSION__';
+import { readXlsx, writeXlsx } from './xlsx.js?v=__VERSION__';
+import { sounds, settings, unlock, setMusicWanted } from './sound.js?v=__VERSION__';
+import { launchConfetti } from './confetti.js?v=__VERSION__';
+
+const $ = (id) => document.getElementById(id);
+const SVG = 'http://www.w3.org/2000/svg';
+const PLAYER_KEY = 'quizz.player';
+const LAST_THEME_KEY = 'quizz.last-theme';
+const REVEAL_DELAY_MS = 900; // après la fin du temps, laisse arriver les dernières réponses
+
+/* ------------------------------------------------------------ Utilitaires */
+
+function el(tag, attrs = {}, children = []) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (value === null || value === undefined || value === false) continue;
+    if (key === 'class') node.className = value;
+    else if (key === 'text') node.textContent = value;
+    else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value === true ? '' : value);
+  }
+  for (const child of [].concat(children)) if (child !== null && child !== undefined) node.append(child);
+  return node;
+}
+
+function shape(i, className = 'answer-shape') {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('class', className);
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS(SVG, 'use');
+  use.setAttribute('href', `#shape-${i}`);
+  svg.append(use);
+  return svg;
+}
+
+function icon(id) {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS(SVG, 'use');
+  use.setAttribute('href', `#${id}`);
+  svg.append(use);
+  return svg;
+}
+
+function stored(key) {
+  try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; }
+}
+function store_(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* stockage indisponible */ }
+}
+
+const nf = new Intl.NumberFormat('fr-FR');
+const points = (n) => nf.format(n);
+const ordinal = (n) => (n === 1 ? '1er' : `${n}e`);
+
+function formatDate(ms) {
+  if (typeof ms !== 'number') return '';
+  return new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+function download(bytes, name) {
+  const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const url = URL.createObjectURL(blob);
+  const link = el('a', { href: url, download: name });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function loadScript(src) {
+  return new Promise((resolve) => {
+    if (window.qrcode) { resolve(); return; }
+    const script = document.createElement('script');
+    script.src = src;
+    script.onload = () => resolve();
+    script.onerror = () => resolve();
+    document.head.append(script);
+  });
+}
+
+function qrSvg(url) {
+  try {
+    const qr = window.qrcode(0, 'M');
+    qr.addData(url);
+    qr.make();
+    return qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true, alt: `QR code : ${url}` });
+  } catch {
+    return '';
+  }
+}
+
+function confirmAction(title, message, okLabel) {
+  const dialog = $('confirm-dialog');
+  $('confirm-title').textContent = title;
+  $('confirm-text').textContent = message;
+  $('confirm-ok').textContent = okLabel;
+  return new Promise((resolve) => {
+    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'ok'), { once: true });
+    dialog.returnValue = '';
+    dialog.showModal();
+  });
+}
+
+function showScreen(id) {
+  $('loading').hidden = true;
+  for (const screen of document.querySelectorAll('.screen')) screen.hidden = screen.id !== id;
+  window.scrollTo(0, 0);
+}
+
+function showPhase(container, id) {
+  for (const phase of $(container).querySelectorAll(':scope > .phase, :scope > form')) phase.hidden = phase.id !== id;
+}
+
+export function showFatal(message) {
+  $('loading').hidden = true;
+  const banner = $('banner');
+  banner.textContent = message;
+  banner.hidden = false;
+}
+
+/* ------------------------------------------------------------ Classement (commun) */
+
+function boardRow(row, { max, me, showMove = false }) {
+  const move = showMove && row.previousRank !== row.rank
+    ? el('span', { class: `board-move ${row.rank < row.previousRank ? 'is-up' : 'is-down'}`, text: row.rank < row.previousRank ? `▲${row.previousRank - row.rank}` : `▼${row.rank - row.previousRank}` })
+    : null;
+  return el('li', { class: `board-row${row.uid === me ? ' is-me' : ''}`, 'data-uid': row.uid }, [
+    el('span', { class: 'board-rank', text: String(row.rank) }),
+    el('span', { class: 'avatar', text: row.avatar }),
+    el('span', { class: 'board-name' }, [
+      el('span', {}, [row.pseudo, move]),
+      el('span', { class: 'board-bar' }, el('span', { style: `width:${max ? Math.round((row.total / max) * 100) : 0}%` })),
+    ]),
+    el('span', { class: 'board-score' }, [
+      el('span', { class: 'board-total', text: points(row.total) }),
+      el('span', { class: `board-gain${row.last ? '' : ' is-zero'}`, text: row.last ? `+${points(row.last)}` : '+0' }),
+    ]),
+  ]);
+}
+
+/** Flèches de progression : seulement à partir de la deuxième question (avant, tout le monde est ex æquo à 0). */
+function hasHistory(rows) {
+  return rows.some((row) => row.before > 0);
+}
+
+function renderBoard(list, rows, { me = null, limit = Infinity, final = false } = {}) {
+  const max = Math.max(1, ...rows.map((r) => r.total));
+  let shown = rows.slice(0, limit);
+  const mine = rows.find((r) => r.uid === me);
+  if (mine && !shown.includes(mine)) shown = [...shown, mine];
+  list.classList.toggle('is-final', final);
+  list.replaceChildren(...shown.map((row) => boardRow(row, { max, me, showMove: !final })));
+}
+
+/** Classement animé : d'abord l'ordre et les scores d'avant la question, puis glissement vers le nouvel ordre. */
+function animateBoard(list, rows) {
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const max = Math.max(1, ...rows.map((r) => r.total));
+  const shown = rows.slice(0, 10);
+  const showMove = hasHistory(rows);
+  list.classList.remove('is-settled', 'is-final');
+  if (reduce) {
+    list.replaceChildren(...shown.map((row) => boardRow(row, { max, showMove })));
+    list.classList.add('is-settled');
+    return () => {};
+  }
+  const before = [...rows].sort((a, b) => a.previousRank - b.previousRank || a.rank - b.rank).slice(0, 10);
+  const nodes = new Map(rows.map((row) => [row.uid, boardRow(row, { max, showMove })]));
+  for (const row of before) {
+    const node = nodes.get(row.uid);
+    node.querySelector('.board-total').textContent = points(row.before);
+    node.querySelector('.board-bar span').style.width = `${Math.round((row.before / max) * 100)}%`;
+  }
+  list.replaceChildren(...before.map((row) => nodes.get(row.uid)));
+  const timers = [];
+  timers.push(setTimeout(() => {
+    list.classList.add('is-settled');
+    // Les scores montent.
+    const start = performance.now();
+    const step = (now) => {
+      const k = Math.min(1, (now - start) / 900);
+      for (const row of shown) {
+        const node = nodes.get(row.uid);
+        node.querySelector('.board-total').textContent = points(Math.round(row.before + (row.total - row.before) * k));
+        node.querySelector('.board-bar span').style.width = `${Math.round((row.total / max) * 100)}%`;
+      }
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }, 500));
+  timers.push(setTimeout(() => {
+    // Valeurs finales assurées même si l'onglet était en arrière-plan (animations suspendues).
+    for (const row of shown) nodes.get(row.uid).querySelector('.board-total').textContent = points(row.total);
+  }, 1500));
+  timers.push(setTimeout(() => {
+    // Puis les lignes glissent vers le nouvel ordre (FLIP).
+    const first = new Map([...list.children].map((node) => [node.dataset.uid, node.getBoundingClientRect().top]));
+    list.replaceChildren(...shown.map((row) => nodes.get(row.uid)));
+    for (const node of list.children) {
+      const top = first.get(node.dataset.uid);
+      const delta = top === undefined ? 30 : top - node.getBoundingClientRect().top;
+      node.animate(
+        [{ transform: `translateY(${delta}px)`, opacity: top === undefined ? 0 : 1 }, { transform: 'none', opacity: 1 }],
+        { duration: 700, easing: 'cubic-bezier(.2, .8, .2, 1)' },
+      );
+    }
+  }, 1600));
+  return () => timers.forEach(clearTimeout);
+}
+
+/* ------------------------------------------------------------ Application */
+
+export async function startApp(store, { demo = false } = {}) {
+  $('demo-chip').hidden = !demo;
+  try {
+    await store.start();
+  } catch {
+    showFatal('Connexion impossible au service temps réel : vérifiez votre réseau (le VPN de l\'entreprise le bloque), puis rechargez la page.');
+    return;
+  }
+
+  store.onConnection((online) => {
+    const banner = $('banner');
+    if (!online) { banner.textContent = 'Connexion perdue, reconnexion…'; banner.hidden = false; }
+    else if (banner.textContent === 'Connexion perdue, reconnexion…') banner.hidden = true;
+  });
+
+  let teardown = null;
+
+  function urlFor(params = {}) {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) query.set(key, value);
+    if (demo) query.set('demo', '');
+    const text = query.toString().replace(/=(&|$)/g, '$1');
+    return `${location.pathname}${text ? `?${text}` : ''}`;
+  }
+
+  function absoluteUrl(params) {
+    return new URL(urlFor(params), location.href).href;
+  }
+
+  function go(params, { replace = false } = {}) {
+    if (replace) history.replaceState(null, '', urlFor(params));
+    else history.pushState(null, '', urlFor(params));
+    route();
+  }
+
+  function route() {
+    teardown?.();
+    teardown = null;
+    setMusicWanted(false);
+    $('sound-toggle').hidden = true;
+    $('music-toggle').hidden = true;
+    $('topbar-join').hidden = true;
+    document.title = 'Quiz';
+    const params = new URLSearchParams(location.search);
+    const host = normalizeCode(params.get('animer'));
+    const player = normalizeCode(params.get('partie'));
+    if (params.has('animer') && isValidCode(host)) showHost(host);
+    else if (params.has('partie') && isValidCode(player)) showPlayer(player);
+    else if (params.has('themes')) showThemes();
+    else showHome();
+  }
+
+  window.addEventListener('popstate', route);
+  $('brand-link').addEventListener('click', (event) => { event.preventDefault(); go({}); });
+  $('themes-link').addEventListener('click', (event) => { event.preventDefault(); go({ themes: '' }); });
+  for (const link of document.querySelectorAll('a[href="./"]')) {
+    link.addEventListener('click', (event) => { event.preventDefault(); go({}); });
+  }
+
+  /* -------------------------------------------------------- Accueil */
+
+  let themes = [];
+
+  function showHome(message = '') {
+    showScreen('screen-home');
+    $('home-error').textContent = message;
+    $('home-error').hidden = !message;
+    const select = $('theme-select');
+    const fill = (list) => {
+      themes = list;
+      const previous = select.value || stored(LAST_THEME_KEY);
+      select.replaceChildren(...list.map((t) => el('option', { value: t.id, text: `${t.title} (${plural(t.count, 'question', 'questions')})` })));
+      if (list.some((t) => t.id === previous)) select.value = previous;
+      $('create-fields').hidden = !list.length;
+      $('no-theme').hidden = list.length > 0;
+      $('themes-link').textContent = list.length ? 'Gérer les thèmes' : 'Importer un thème';
+      updateCount();
+    };
+    teardown = store.watchThemes(fill);
+  }
+
+  function updateCount() {
+    const theme = themes.find((t) => t.id === $('theme-select').value);
+    const input = $('count-input');
+    if (!theme) return;
+    input.max = String(theme.count);
+    if (!input.dataset.touched) input.value = String(Math.min(DEFAULT_COUNT, theme.count));
+    if (Number(input.value) > theme.count) input.value = String(theme.count);
+    $('count-hint').textContent = `sur ${theme.count} disponibles, tirées au hasard`;
+  }
+
+  $('theme-select').addEventListener('change', () => { delete $('count-input').dataset.touched; updateCount(); });
+  $('count-input').addEventListener('input', () => { $('count-input').dataset.touched = '1'; });
+
+  $('create-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    unlock();
+    const id = $('theme-select').value;
+    const theme = themes.find((t) => t.id === id);
+    const count = Math.round(Number($('count-input').value));
+    if (!theme) return;
+    if (!Number.isFinite(count) || count < 1 || count > theme.count) {
+      $('home-error').textContent = `Nombre de questions : entre 1 et ${theme.count}.`;
+      $('home-error').hidden = false;
+      return;
+    }
+    $('create-submit').disabled = true;
+    try {
+      store_(LAST_THEME_KEY, id);
+      const code = await store.createGame(id, count);
+      go({ animer: code });
+    } catch (error) {
+      $('home-error').textContent = error?.message || 'Création impossible : réessayez.';
+      $('home-error').hidden = false;
+    } finally {
+      $('create-submit').disabled = false;
+    }
+  });
+
+  $('join-code-input').addEventListener('input', (event) => { event.target.value = normalizeCode(event.target.value); });
+  $('join-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const code = normalizeCode($('join-code-input').value);
+    if (!isValidCode(code)) {
+      $('home-error').textContent = 'Le code de la partie compte 4 lettres.';
+      $('home-error').hidden = false;
+      return;
+    }
+    go({ partie: code });
+  });
+
+  /* -------------------------------------------------------- Thèmes */
+
+  let pending = null; // { questions, errors, fileName }
+
+  function showThemes() {
+    showScreen('screen-themes');
+    document.title = 'Quiz · Thèmes';
+    resetImport();
+    teardown = store.watchThemes((list) => {
+      themes = list;
+      $('theme-empty').hidden = list.length > 0;
+      $('theme-list').replaceChildren(...list.map((theme) => el('li', { class: 'theme-item' }, [
+        el('div', { class: 'theme-main' }, [
+          el('span', { class: 'theme-name', text: theme.title }),
+          el('span', { class: 'theme-meta', text: [plural(theme.count, 'question', 'questions'), theme.description, theme.updatedAt ? `mis à jour le ${formatDate(theme.updatedAt)}` : ''].filter(Boolean).join(' · ') }),
+        ]),
+        el('div', { class: 'theme-actions' }, [
+          el('button', { type: 'button', class: 'button button-ghost button-small', text: 'Exporter', title: 'Télécharger le thème en Excel, pour le modifier puis le réimporter', onclick: () => exportTheme(theme) }),
+          el('button', { type: 'button', class: 'button button-danger button-small', text: 'Supprimer', onclick: () => removeTheme(theme) }),
+        ]),
+      ])));
+    });
+  }
+
+  async function exportTheme(theme) {
+    const full = await store.getTheme(theme.id).catch(() => null);
+    if (!full) return;
+    download(writeXlsx(themeSheets(full.questions)), `${theme.id}.xlsx`);
+  }
+
+  async function removeTheme(theme) {
+    const ok = await confirmAction('Supprimer ce thème ?', `« ${theme.title} » et ses ${theme.count} questions seront supprimés pour tous les animateurs. Les parties en cours ne sont pas touchées.`, 'Supprimer');
+    if (ok) await store.deleteTheme(theme.id);
+  }
+
+  $('download-template').addEventListener('click', () => download(writeXlsx(templateSheets()), 'modele-quiz.xlsx'));
+
+  function resetImport() {
+    pending = null;
+    $('import-form').hidden = true;
+    $('dropzone').hidden = false;
+    $('file-input').value = '';
+    $('import-error').hidden = true;
+  }
+
+  async function readFile(file) {
+    const name = file.name.toLowerCase();
+    if (name.endsWith('.xlsx')) return (await readXlsx(await file.arrayBuffer())).rows;
+    if (name.endsWith('.xls') || name.endsWith('.ods')) throw new Error('Format non pris en charge : enregistrez le fichier en .xlsx (Excel) ou .csv.');
+    const text = await file.text();
+    if (name.endsWith('.json')) return jsonRows(JSON.parse(text));
+    return parseCsv(text);
+  }
+
+  async function handleFile(file) {
+    if (!file) return;
+    $('import-error').hidden = true;
+    try {
+      const rows = await readFile(file);
+      const { questions, errors } = parseQuestionRows(rows);
+      pending = { questions, errors };
+      $('import-form').hidden = false;
+      $('dropzone').hidden = true;
+      const summary = $('import-summary');
+      summary.className = `import-summary${questions.length && !errors.length ? ' is-ok' : ''}`;
+      summary.textContent = questions.length
+        ? `${plural(questions.length, 'question prête', 'questions prêtes')} dans « ${file.name} »${errors.length ? ` ; ${plural(errors.length, 'ligne ignorée', 'lignes ignorées')} :` : '.'}`
+        : `Aucune question utilisable dans « ${file.name} » :`;
+      $('import-errors').replaceChildren(...errors.map((text) => el('li', { text })));
+      $('import-title').value = titleFromFileName(file.name);
+      $('import-description').value = '';
+      $('import-submit').disabled = !questions.length;
+      $('import-submit').textContent = `Enregistrer ${plural(questions.length, 'question', 'questions')}`;
+      $('import-title').focus();
+    } catch (error) {
+      resetImport();
+      $('import-form').hidden = false;
+      $('dropzone').hidden = false;
+      $('import-summary').textContent = '';
+      $('import-errors').replaceChildren();
+      $('import-submit').disabled = true;
+      $('import-error').textContent = error?.message?.startsWith('Unexpected') ? 'Fichier JSON illisible.' : (error?.message || 'Fichier illisible.');
+      $('import-error').hidden = false;
+    }
+  }
+
+  $('file-input').addEventListener('change', (event) => handleFile(event.target.files[0]));
+  const drop = $('dropzone');
+  drop.addEventListener('dragover', (event) => { event.preventDefault(); drop.classList.add('is-over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('is-over'));
+  drop.addEventListener('drop', (event) => { event.preventDefault(); drop.classList.remove('is-over'); handleFile(event.dataTransfer.files[0]); });
+  $('import-cancel').addEventListener('click', resetImport);
+
+  $('import-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!pending?.questions.length) return;
+    const title = $('import-title').value;
+    if (!title.trim()) { $('import-error').textContent = 'Donnez un titre au thème.'; $('import-error').hidden = false; return; }
+    if (await store.themeExists(title)) {
+      const ok = await confirmAction('Remplacer ce thème ?', `Un thème « ${title.trim()} » existe déjà : ses questions seront remplacées par celles du fichier.`, 'Remplacer');
+      if (!ok) return;
+    }
+    $('import-submit').disabled = true;
+    try {
+      await store.saveTheme({ title, description: $('import-description').value, questions: pending.questions });
+      resetImport();
+    } catch (error) {
+      $('import-error').textContent = error?.message?.startsWith('PERMISSION') ? 'Enregistrement refusé par la base.' : (error?.message || 'Enregistrement impossible.');
+      $('import-error').hidden = false;
+    } finally {
+      $('import-submit').disabled = false;
+    }
+  });
+
+  /* -------------------------------------------------------- Animateur */
+
+  const qrReady = loadScript('vendor/qrcode-generator-1.4.4.js?v=__VERSION__');
+
+  function syncSoundButtons() {
+    const sound = $('sound-toggle');
+    sound.setAttribute('aria-pressed', String(settings.sound));
+    sound.title = settings.sound ? 'Couper les sons' : 'Activer les sons';
+    sound.setAttribute('aria-label', sound.title);
+    const music = $('music-toggle');
+    music.setAttribute('aria-pressed', String(settings.music));
+    music.title = settings.music ? 'Couper la musique' : 'Lancer la musique';
+    music.setAttribute('aria-label', music.title);
+  }
+  $('sound-toggle').addEventListener('click', () => { unlock(); settings.setSound(!settings.sound); syncSoundButtons(); });
+  $('music-toggle').addEventListener('click', () => { settings.setMusic(!settings.music); syncSoundButtons(); });
+  document.addEventListener('pointerdown', unlock, { capture: true });
+  document.addEventListener('keydown', unlock, { capture: true });
+
+  function answerTile(text, i, tag = 'li') {
+    return el(tag, { class: 'answer', 'data-i': String(i) }, [
+      shape(i),
+      el('span', { class: 'answer-text', text }),
+      el('span', { class: 'answer-count', text: '0' }),
+      el('span', { class: 'answer-mark' }, icon('icon-check')),
+      el('span', { class: 'answer-bar' }),
+    ]);
+  }
+
+  function showHost(code) {
+    showScreen('screen-host');
+    $('sound-toggle').hidden = false;
+    $('music-toggle').hidden = false;
+    syncSoundButtons();
+    const joinUrl = absoluteUrl({ partie: code });
+    $('join-code').textContent = code;
+    $('qr-code-text').textContent = code;
+    $('join-url').textContent = joinUrl.replace(/^https?:\/\//, '');
+    $('topbar-join').replaceChildren('Code ', el('strong', { text: code }));
+    $('qr').innerHTML = '';
+    qrReady.then(() => { const svg = qrSvg(joinUrl); $('qr').innerHTML = svg; $('qr-big').innerHTML = svg; });
+
+    let data = null;
+    let answers = {};
+    let stopAnswers = null;
+    let answersFor = null;
+    let builtFor = null;
+    let revealing = false;
+    let frame = null;
+    let lastTick = null;
+    let knownPlayers = null;
+    let stopBoard = null;
+    let renderedPhase = null;
+    let ended = false;
+
+    const meta = () => data?.meta;
+    const questions = () => asList(data?.questions);
+    const index = () => Number(meta()?.current ?? -1);
+
+    function players() {
+      return Object.fromEntries(Object.entries(data?.players ?? {}).filter(([, p]) => p?.pseudo));
+    }
+
+    function renderLobby() {
+      const list = Object.entries(players()).sort(([, a], [, b]) => (a.joinedAt ?? 0) - (b.joinedAt ?? 0));
+      const online = new Set(onlinePlayers(data.players));
+      $('lobby-theme').textContent = meta().title;
+      $('lobby-meta').textContent = `${plural(meta().total, 'question', 'questions')} · plus on répond vite et juste, plus on marque de points`;
+      // Rendu par joueur : une pastille existante est mise à jour, pas recréée (son animation d'arrivée ne rejoue pas).
+      const cloud = $('lobby-players');
+      const existing = new Map([...cloud.children].map((node) => [node.dataset.uid, node]));
+      cloud.replaceChildren(...list.map(([uid, p]) => {
+        const node = existing.get(uid) ?? el('button', {
+          type: 'button', class: 'player-pill', 'data-uid': uid,
+          onclick: async () => {
+            const current = players()[uid];
+            if (!current) return;
+            if (await confirmAction(`Retirer ${current.pseudo} ?`, 'Ce joueur quitte la partie ; il pourra la rejoindre à nouveau.', 'Retirer')) store.kick(code, uid, current.pseudo);
+          },
+        });
+        node.classList.toggle('is-away', !online.has(uid));
+        node.title = `Retirer ${p.pseudo} de la partie`;
+        node.replaceChildren(el('span', { class: 'avatar', text: p.avatar }), p.pseudo);
+        return node;
+      }));
+      $('lobby-empty').hidden = list.length > 0;
+      $('lobby-count').textContent = list.length ? plural(list.length, 'joueur', 'joueurs') : '';
+      $('start-game').disabled = !list.length;
+    }
+
+    function buildQuestion() {
+      const i = index();
+      const question = questions()[i];
+      if (!question) return;
+      builtFor = i;
+      $('hq-index').textContent = `Question ${i + 1} / ${meta().total}`;
+      $('hq-text').textContent = question.q;
+      $('hq-answers').replaceChildren(...asList(question.a).map((text, n) => answerTile(text, n)));
+      $('hq-answers').classList.remove('is-revealed');
+      $('hq-explanation').hidden = true;
+      lastTick = null;
+    }
+
+    function watchCurrentAnswers() {
+      const i = meta()?.current;
+      if (answersFor === i) return;
+      stopAnswers?.();
+      answers = {};
+      answersFor = i;
+      stopAnswers = i === undefined ? null : store.watchAnswers(code, i, (value) => { answers = value; renderQuestionLive(); });
+    }
+
+    function renderQuestionLive() {
+      if (meta()?.status !== STATUS.question) return;
+      const total = Object.keys(players()).length;
+      const count = Object.keys(answers).length;
+      $('hq-answered').textContent = `${count} / ${plural(total, 'réponse', 'réponses')}`;
+      const online = onlinePlayers(data.players).filter((uid) => players()[uid]);
+      if (online.length && online.every((uid) => answers[uid]) && !revealing) {
+        setTimeout(() => reveal(), 600);
+      }
+    }
+
+    async function reveal() {
+      if (revealing || meta()?.status !== STATUS.question) return;
+      revealing = true;
+      const ok = await store.revealQuestion(code);
+      revealing = false;
+      if (!ok) $('hq-answered').textContent = 'Révélation impossible : réessayez.';
+    }
+
+    // Minuterie par setInterval et non requestAnimationFrame : elle continue (ralentie) si l'onglet passe
+    // en arrière-plan, pour que la révélation automatique ait toujours lieu.
+    function tickTimer() {
+      const m = meta();
+      if (!m || m.status !== STATUS.question) { clearInterval(frame); frame = null; return; }
+      const remaining = remainingSeconds(m, store.serverNow());
+      const whole = Math.ceil(remaining);
+      const timer = $('hq-timer');
+      timer.style.setProperty('--p', String(remaining / m.duration));
+      timer.classList.toggle('is-hurry', remaining > 0 && remaining <= 5);
+      timer.classList.remove('is-done');
+      $('hq-seconds').textContent = String(whole);
+      if (whole !== lastTick) {
+        if (lastTick !== null && whole <= 5 && whole > 0) sounds.tick(whole === 1);
+        if (lastTick !== null && whole === 0) sounds.timeUp();
+        lastTick = whole;
+      }
+      const overdue = (store.serverNow() - (m.startedAt + m.duration * 1000));
+      if (overdue >= REVEAL_DELAY_MS) reveal();
+    }
+
+    function renderReveal() {
+      const i = index();
+      const result = data.reveals?.[i];
+      if (!result) return;
+      const counts = asList(result.counts);
+      const total = counts.reduce((a, b) => a + b, 0);
+      const list = $('hq-answers');
+      list.classList.add('is-revealed');
+      [...list.children].forEach((node, n) => {
+        node.classList.toggle('is-correct', n === result.c);
+        node.querySelector('.answer-count').textContent = String(counts[n] ?? 0);
+        node.querySelector('.answer-bar').style.width = `${total ? Math.round(((counts[n] ?? 0) / total) * 100) : 0}%`;
+      });
+      $('hq-explanation').textContent = result.x ?? '';
+      $('hq-explanation').hidden = !result.x;
+      const right = counts[result.c] ?? 0;
+      $('hq-answered').textContent = `${right} / ${plural(Object.keys(players()).length, 'bonne réponse', 'bonnes réponses')}`;
+      $('hq-timer').classList.add('is-done');
+    }
+
+    function rows() {
+      return leaderboard(players(), data.scores);
+    }
+
+    function render() {
+      const m = meta();
+      if (!m) return;
+      document.title = `Quiz · ${m.title} (animateur)`;
+      const phase = m.status;
+      const firstTime = renderedPhase !== `${phase}:${m.current}`;
+      renderedPhase = `${phase}:${m.current}`;
+      $('topbar-join').hidden = phase === STATUS.lobby;
+      setMusicWanted(phase === STATUS.lobby || phase === STATUS.question || phase === STATUS.scores);
+
+      // Arrivée d'un joueur : petit son.
+      const uids = Object.keys(players());
+      if (knownPlayers && uids.some((uid) => !knownPlayers.has(uid))) sounds.join();
+      knownPlayers = new Set(uids);
+
+      if (phase === STATUS.lobby) {
+        showPhase('screen-host', 'host-lobby');
+        renderLobby();
+        return;
+      }
+      watchCurrentAnswers();
+      if (phase === STATUS.question || phase === STATUS.reveal) {
+        showPhase('screen-host', 'host-question');
+        if (builtFor !== index()) buildQuestion();
+        const open = phase === STATUS.question;
+        $('hq-reveal').hidden = !open;
+        $('hq-scores').hidden = open;
+        if (open) {
+          renderQuestionLive();
+          if (!frame) { frame = setInterval(tickTimer, 100); tickTimer(); }
+        } else {
+          if (firstTime) sounds.reveal();
+          renderReveal();
+          $('hq-scores').textContent = index() + 1 >= m.total ? 'Voir le classement final' : 'Voir le classement';
+        }
+        return;
+      }
+      if (phase === STATUS.scores) {
+        showPhase('screen-host', 'host-scores');
+        const last = index() + 1 >= m.total;
+        $('hs-title').textContent = last ? 'Classement final' : `Classement après ${plural(index() + 1, 'question', 'questions')}`;
+        $('hs-next').textContent = last ? 'Voir le podium' : 'Question suivante';
+        if (firstTime) { stopBoard?.(); stopBoard = animateBoard($('hs-board'), rows()); }
+        return;
+      }
+      if (phase === STATUS.end) {
+        showPhase('screen-host', 'host-end');
+        const board = rows();
+        $('he-podium').replaceChildren(...board.filter((r) => r.rank <= 3).slice(0, 3).map((row, n) => el('li', { class: 'podium-step', 'data-rank': String(n + 1) }, [
+          el('span', { class: 'avatar', text: row.avatar }),
+          el('span', { class: 'podium-name', text: row.pseudo }),
+          el('span', { class: 'podium-score', text: `${points(row.total)} pts` }),
+          el('span', { class: 'podium-block', text: String(row.rank) }),
+        ])));
+        renderBoard($('he-board'), board.slice(3), { final: true });
+        $('he-board').hidden = board.length <= 3;
+        if (firstTime && !ended) {
+          ended = true;
+          setTimeout(() => { sounds.fanfare(); launchConfetti(); }, 1700);
+        }
+      }
+    }
+
+    $('start-game').onclick = async () => {
+      unlock();
+      $('start-game').disabled = true;
+      sounds.start();
+      if (!(await store.openQuestion(code, 0))) $('start-game').disabled = false;
+    };
+    $('hq-reveal').onclick = () => reveal();
+    $('hq-scores').onclick = () => store.showScores(code);
+    $('hs-next').onclick = async () => {
+      const m = meta();
+      $('hs-next').disabled = true;
+      if (index() + 1 >= m.total) await store.endGame(code);
+      else await store.openQuestion(code, index() + 1);
+      $('hs-next').disabled = false;
+    };
+    $('he-replay').onclick = async () => {
+      $('he-replay').disabled = true;
+      try {
+        const next = await store.createGame(meta().themeId, meta().total);
+        go({ animer: next });
+      } catch (error) {
+        $('he-replay').textContent = error?.message || 'Impossible : réessayez.';
+      } finally {
+        $('he-replay').disabled = false;
+      }
+    };
+    $('host-delete').onclick = async () => {
+      if (!(await confirmAction('Supprimer la partie ?', 'Les joueurs connectés seront déconnectés de la partie.', 'Supprimer'))) return;
+      if (await store.deleteGame(code)) go({});
+    };
+    $('copy-url').onclick = async () => {
+      try { await navigator.clipboard.writeText(joinUrl); $('copy-url').textContent = 'Copié !'; } catch { $('copy-url').textContent = 'Copie impossible'; }
+      setTimeout(() => { $('copy-url').textContent = 'Copier'; }, 1500);
+    };
+    $('qr').onclick = () => $('qr-dialog').showModal();
+
+    let checked = false;
+    const stop = store.watchHost(code, (value) => {
+      if (!value.meta) {
+        if (!checked) { showScreen('screen-missing'); return; }
+        go({}, { replace: true });
+        return;
+      }
+      checked = true;
+      if (value.meta.hostUid !== store.uid) { go({ partie: code }, { replace: true }); return; }
+      data = value;
+      render();
+    });
+
+    teardown = () => {
+      stop();
+      stopAnswers?.();
+      stopBoard?.();
+      clearInterval(frame);
+      frame = null;
+      setMusicWanted(false);
+    };
+  }
+
+  /* -------------------------------------------------------- Joueur */
+
+  function pickAvatar(value) {
+    for (const button of $('avatar-grid').children) button.setAttribute('aria-checked', String(button.dataset.avatar === value));
+  }
+
+  $('avatar-grid').replaceChildren(...AVATARS.map((avatar) => el('button', {
+    type: 'button', class: 'avatar-choice', role: 'radio', 'aria-checked': 'false', 'aria-label': `Avatar ${avatar}`, 'data-avatar': avatar, text: avatar,
+    onclick: () => pickAvatar(avatar),
+  })));
+  $('avatar-grid').setAttribute('role', 'radiogroup');
+
+  function chosenAvatar() {
+    return [...$('avatar-grid').children].find((b) => b.getAttribute('aria-checked') === 'true')?.dataset.avatar ?? null;
+  }
+
+  function showPlayer(code) {
+    showScreen('screen-player');
+    let data = null;
+    let joinedOnce = false;
+    let editing = false;
+    let stopMine = null;
+    let mineFor = null;
+    let myChoice = null;
+    let builtFor = null;
+    let frame = null;
+    let kicked = false;
+    let lastResultFor = null;
+
+    const meta = () => data?.meta;
+    const me = () => data?.players?.[store.uid];
+    const index = () => Number(meta()?.current ?? -1);
+
+    function openJoin(message = '') {
+      showPhase('screen-player', 'player-join');
+      const saved = stored(PLAYER_KEY) ?? {};
+      const current = me();
+      $('pseudo-input').value = current?.pseudo ?? saved.pseudo ?? '';
+      pickAvatar(current?.avatar ?? saved.avatar ?? AVATARS[Math.floor(Math.random() * AVATARS.length)]);
+      $('pj-error').textContent = message;
+      $('pj-error').hidden = !message;
+      $('pj-cancel').hidden = !current;
+      $('pj-submit').textContent = current ? 'Enregistrer' : 'C\'est parti';
+      $('pj-game').textContent = meta() ? `${meta().title} · partie ${code}` : `Partie ${code}`;
+      if (!$('pseudo-input').value) $('pseudo-input').focus();
+    }
+
+    $('player-join').onsubmit = async (event) => {
+      event.preventDefault();
+      const pseudo = $('pseudo-input').value;
+      const error = validatePseudo(pseudo);
+      if (error) { $('pj-error').textContent = error; $('pj-error').hidden = false; return; }
+      $('pj-submit').disabled = true;
+      const avatar = chosenAvatar() ?? AVATARS[0];
+      const failure = await store.join(code, pseudo, avatar, me()?.pseudo ?? null);
+      $('pj-submit').disabled = false;
+      if (failure) { $('pj-error').textContent = failure; $('pj-error').hidden = false; return; }
+      store_(PLAYER_KEY, { pseudo: pseudo.trim(), avatar });
+      editing = false;
+      kicked = false;
+      render();
+    };
+    $('pj-cancel').onclick = () => { editing = false; render(); };
+    $('pw-edit').onclick = () => { editing = true; openJoin(); };
+    $('pw-leave').onclick = async () => {
+      if (!(await confirmAction('Quitter la partie ?', 'Vous perdrez vos points si vous la rejoignez ensuite avec un autre pseudo.', 'Quitter'))) return;
+      await store.leave(code, me()?.pseudo);
+      go({});
+    };
+
+    function watchMine() {
+      const i = meta()?.current;
+      if (mineFor === i) return;
+      stopMine?.();
+      myChoice = null;
+      mineFor = i;
+      stopMine = i === undefined ? null : store.watchMyAnswer(code, i, (choice) => { myChoice = choice; renderAnswerState(); });
+    }
+
+    function buildQuestion() {
+      const i = index();
+      const question = asList(data.questions)[i];
+      if (!question) return;
+      builtFor = i;
+      $('pq-index').textContent = `Question ${i + 1} / ${meta().total}`;
+      $('pq-text').textContent = question.q;
+      $('pq-answers').replaceChildren(...asList(question.a).map((text, n) => {
+        const tile = answerTile(text, n, 'button');
+        tile.type = 'button';
+        tile.setAttribute('aria-label', `Réponse ${LETTERS[n]} : ${text}`);
+        tile.addEventListener('click', () => choose(n));
+        return el('li', {}, tile);
+      }));
+      renderAnswerState();
+    }
+
+    async function choose(n) {
+      if (myChoice !== null || meta()?.status !== STATUS.question) return;
+      myChoice = n;
+      renderAnswerState();
+      if (navigator.vibrate) try { navigator.vibrate(40); } catch { /* sans vibration */ }
+      const ok = await store.answer(code, meta().current, n);
+      if (!ok) {
+        myChoice = null;
+        renderAnswerState();
+        $('pq-status').textContent = remainingSeconds(meta(), store.serverNow()) > 0 ? 'Réponse refusée : réessayez.' : 'Trop tard, le temps est écoulé !';
+      }
+    }
+
+    function renderAnswerState() {
+      const list = $('pq-answers');
+      const answered = myChoice !== null;
+      const open = meta()?.status === STATUS.question && remainingSeconds(meta(), store.serverNow()) > 0;
+      list.classList.toggle('is-locked', answered);
+      [...list.querySelectorAll('.answer')].forEach((node, n) => {
+        node.disabled = answered || !open;
+        node.classList.toggle('is-chosen', answered && n === myChoice);
+      });
+      $('pq-status').textContent = answered ? 'Réponse envoyée ! Attends les autres…' : (open ? '' : 'Temps écoulé !');
+    }
+
+    function tickBar() {
+      const m = meta();
+      if (!m || m.status !== STATUS.question) { clearInterval(frame); frame = null; return; }
+      const remaining = remainingSeconds(m, store.serverNow());
+      const bar = $('pq-timebar');
+      bar.style.transform = `scaleX(${remaining / m.duration})`;
+      bar.classList.toggle('is-hurry', remaining <= 5);
+      if (remaining <= 0) { clearInterval(frame); frame = null; renderAnswerState(); }
+    }
+
+    function myRow() {
+      const board = leaderboard(Object.fromEntries(Object.entries(data.players ?? {}).filter(([, p]) => p?.pseudo)), data.scores);
+      return { board, mine: board.find((r) => r.uid === store.uid) };
+    }
+
+    function renderResult(withBoard) {
+      showPhase('screen-player', 'player-result');
+      const i = index();
+      const result = data.reveals?.[i];
+      const score = data.scores?.[store.uid];
+      const question = asList(data.questions)[i];
+      if (!result || !question) return;
+      const verdict = $('pr-verdict');
+      const state = score?.correct ? 'good' : (score?.answered ? 'bad' : 'none');
+      verdict.className = `verdict is-${state}`;
+      $('pr-icon').setAttribute('href', state === 'good' ? '#icon-check' : '#icon-cross');
+      $('pr-title').textContent = state === 'good' ? (score.streak >= 3 ? `Bonne réponse ! Série de ${score.streak} 🔥` : 'Bonne réponse !') : (state === 'bad' ? 'Raté !' : 'Pas de réponse');
+      $('pr-points').textContent = `+${points(score?.last ?? 0)} points`;
+      $('pr-correct').replaceChildren('Bonne réponse : ', el('strong', { text: asList(question.a)[result.c] ?? '' }));
+      $('pr-explanation').textContent = result.x ?? '';
+      $('pr-explanation').hidden = !result.x;
+      const { board, mine } = myRow();
+      $('pr-rank').textContent = mine ? `${ordinal(mine.rank)} sur ${board.length} · ${points(mine.total)} points` : '';
+      let list = $('player-result').querySelector('.board');
+      if (withBoard) {
+        if (!list) { list = el('ol', { class: 'board board-compact' }); $('player-result').append(list); }
+        renderBoard(list, board, { me: store.uid, limit: 5, final: true });
+      } else list?.remove();
+      if (lastResultFor !== i && navigator.vibrate) { try { navigator.vibrate(state === 'good' ? [60, 40, 60] : 200); } catch { /* sans vibration */ } }
+      lastResultFor = i;
+    }
+
+    function render() {
+      const m = meta();
+      if (!m) return;
+      document.title = `Quiz · ${m.title}`;
+      const mine = me();
+      if (mine) joinedOnce = true;
+      if (!mine || editing) {
+        if (!editing) {
+          if (joinedOnce && !kicked) { kicked = true; openJoin('L\'animateur vous a retiré de la partie. Vous pouvez la rejoindre à nouveau.'); }
+          else if (!joinedOnce && $('player-join').hidden) openJoin();
+        }
+        return;
+      }
+      store.openPresence(code);
+      $('pq-me').replaceChildren(el('span', { class: 'avatar', text: mine.avatar }), mine.pseudo);
+      watchMine();
+      switch (m.status) {
+        case STATUS.lobby:
+          showPhase('screen-player', 'player-wait');
+          $('pw-avatar').textContent = mine.avatar;
+          $('pw-pseudo').textContent = mine.pseudo;
+          $('pw-players').replaceChildren(...Object.entries(data.players ?? {}).filter(([, p]) => p?.pseudo)
+            .map(([, p]) => el('li', { class: 'player-pill' }, [el('span', { class: 'avatar', text: p.avatar }), p.pseudo])));
+          break;
+        case STATUS.question:
+          showPhase('screen-player', 'player-question');
+          if (builtFor !== index()) buildQuestion();
+          renderAnswerState();
+          if (!frame && remainingSeconds(m, store.serverNow()) > 0) { frame = setInterval(tickBar, 100); tickBar(); }
+          break;
+        case STATUS.reveal:
+          renderResult(false);
+          break;
+        case STATUS.scores:
+          renderResult(true);
+          break;
+        case STATUS.end: {
+          showPhase('screen-player', 'player-end');
+          const { board, mine: row } = myRow();
+          $('pe-rank').textContent = row ? (row.rank === 1 ? 'Victoire ! 🏆' : `${ordinal(row.rank)} sur ${board.length}`) : 'Partie terminée';
+          $('pe-total').textContent = row ? `${points(row.total)} points` : '';
+          renderBoard($('pe-board'), board, { me: store.uid, limit: 10, final: true });
+          if (row?.rank === 1 && lastResultFor !== 'end') launchConfetti();
+          lastResultFor = 'end';
+          break;
+        }
+        default:
+          break;
+      }
+    }
+
+    let checked = false;
+    const stop = store.watchPlayer(code, (value) => {
+      if (!value.meta) {
+        showScreen('screen-missing');
+        if (checked) $('screen-missing').querySelector('h1').textContent = 'Partie terminée';
+        return;
+      }
+      if (!checked) { checked = true; showScreen('screen-player'); }
+      data = value;
+      render();
+    });
+
+    teardown = () => {
+      stop();
+      stopMine?.();
+      clearInterval(frame);
+      store.closePresence();
+    };
+  }
+
+  route();
+}
+
+export { TEMPLATE_HEADERS };

@@ -1,0 +1,28 @@
+# Themes Specification
+
+## Purpose
+Bibliothèque de thèmes partagée entre animateurs : import depuis un fichier, modèle Excel, export, suppression.
+
+## Requirements
+
+### Requirement: Format des questions
+Une question SHALL comporter un texte (300 caractères au plus), exactement 4 réponses différentes (150 caractères au plus chacune), une seule bonne réponse, un temps de réponse entre 5 et 120 secondes (20 par défaut) et une explication facultative (500 caractères au plus). Un thème SHALL compter de 1 à 500 questions.
+
+#### Scenario: Deux réponses identiques
+- **GIVEN** un fichier dont la ligne 4 a deux réponses identiques
+- **WHEN** l'animateur l'importe
+- **THEN** l'import signale « Ligne 4 : deux réponses sont identiques. » et ignore cette ligne
+
+### Requirement: Import d'un thème
+La page « Thèmes » SHALL accepter un fichier Excel (.xlsx), CSV ou JSON. La ligne des titres de colonnes (Question, Réponse A à D, Bonne réponse, Temps (s), Explication) SHALL être reconnue sans tenir compte des majuscules ni des accents. La bonne réponse SHALL accepter A à D, 1 à 4 ou le texte exact de la réponse. Avant d'enregistrer, l'animateur SHALL voir le nombre de questions prêtes et la liste des lignes ignorées avec leur raison, et choisir le titre (proposé à partir du nom du fichier) et une description facultative. Un import qui porte le titre d'un thème existant (sans tenir compte des majuscules, des accents ni des espaces) SHALL le remplacer, après confirmation.
+
+#### Scenario: Remplacement
+- **GIVEN** un thème « Culture générale 2026 »
+- **WHEN** l'animateur importe un fichier sous le titre « culture generale 2026 » et confirme
+- **THEN** les questions du thème sont remplacées par celles du fichier
+
+### Requirement: Modèle et export
+La page « Thèmes » SHALL proposer un modèle Excel vide (onglet « Questions » avec les titres de colonnes et une liste déroulante A à D pour la bonne réponse, onglet « Mode d'emploi »). Chaque thème SHALL s'exporter dans ce même format, réimportable à l'identique.
+
+### Requirement: Suppression
+Un thème SHALL se supprimer après confirmation ; les parties déjà créées à partir de ce thème MUST NOT être touchées.

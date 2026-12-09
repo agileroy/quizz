@@ -1,0 +1,180 @@
+// Parcours complets sur un serveur en mémoire soumis aux règles de la branche quizz
+// (tests/database.rules.json, copie du fichier publié par le dépôt roti), évaluées par tests/rules-sim.mjs.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createMemoryServer } from '../site/js/memory-db.js';
+import { createQuizzStore, ROOT, asList } from '../site/js/quizz-store.js';
+import { GAME_TTL_MS } from '../site/js/quizz-core.js';
+import { createRulesChecker } from './rules-sim.mjs';
+
+const rulesJson = JSON.parse(await readFile(new URL('./database.rules.json', import.meta.url), 'utf8'));
+const checker = createRulesChecker(rulesJson);
+
+const QUESTIONS = Array.from({ length: 6 }, (_, i) => ({
+  q: `Question ${i + 1} ?`, a: [`a${i}`, `b${i}`, `c${i}`, `d${i}`], c: i % 4, t: 10 + i, ...(i === 0 ? { x: 'Parce que.' } : {}),
+}));
+
+function setup() {
+  let clock = 1_800_000_000_000;
+  let seed = 42;
+  const random = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+  const server = createMemoryServer({ now: () => clock, rules: checker });
+  const make = (uid) => {
+    const db = server.client(uid);
+    return { db, store: createQuizzStore(db, { random }) };
+  };
+  return { server, make, tick: (ms) => { clock += ms; }, now: () => clock };
+}
+
+const game = (code) => `${ROOT}/games/${code}`;
+const denied = (promise) => assert.rejects(promise, /PERMISSION_DENIED/);
+
+async function ready(make) {
+  const host = make('host');
+  const id = await host.store.saveTheme({ title: 'Culture G 2026', description: 'Test', questions: QUESTIONS });
+  const code = await host.store.createGame(id, 4);
+  return { host, id, code };
+}
+
+test('thème : enregistré, relu, remplacé par un import du même titre, supprimé', async () => {
+  const { server, make, now } = setup();
+  const { store } = make('alice');
+  const id = await store.saveTheme({ title: '  Culture   G 2026 ', questions: QUESTIONS });
+  assert.equal(id, 'culture-g-2026');
+  assert.deepEqual(server.read(`${ROOT}/themes/${id}/meta`), { title: 'Culture G 2026', description: '', count: 6, updatedAt: now() });
+  const theme = await store.getTheme(id);
+  assert.deepEqual(theme.questions, QUESTIONS);
+  await store.saveTheme({ title: 'culture g 2026', questions: QUESTIONS.slice(0, 2) });
+  assert.equal((await store.getTheme(id)).count, 2);
+  assert.ok(await store.themeExists('Culture G 2026'));
+  assert.ok(await store.deleteTheme(id));
+  assert.equal(await store.getTheme(id), null);
+});
+
+test('thème : la base refuse une question mal formée', async () => {
+  const { make } = setup();
+  const { db } = make('alice');
+  const bad = { meta: { title: 'X', count: 1, updatedAt: db.TIMESTAMP }, questions: [{ q: 'Q', a: ['1', '2', '3'], c: 0, t: 20 }] };
+  await denied(db.set(`${ROOT}/themes/x`, bad));
+  bad.questions[0].a.push('4');
+  bad.questions[0].c = 4;
+  await denied(db.set(`${ROOT}/themes/x`, bad));
+  bad.questions[0].c = 3;
+  await db.set(`${ROOT}/themes/x`, bad);
+});
+
+test('création : questions sans les bonnes réponses, secret lisible par l\'animateur seul', async () => {
+  const { server, make } = setup();
+  const { host, code } = await ready(make);
+  assert.match(code, /^[A-HJKMNP-Z]{4}$/);
+  const meta = server.read(`${game(code)}/meta`);
+  assert.equal(meta.status, 'lobby');
+  assert.equal(meta.total, 4);
+  assert.equal(meta.hostUid, 'host');
+  const questions = asList(server.read(`${game(code)}/questions`));
+  assert.equal(questions.length, 4);
+  for (const question of questions) assert.deepEqual(Object.keys(question).sort(), ['a', 'q', 't']);
+  const alice = make('alice');
+  await denied(alice.db.get(`${game(code)}/secret`));
+  assert.ok(await host.db.get(`${game(code)}/secret/0`));
+});
+
+test('un joueur ne peut ni piloter la partie, ni compter les points, ni lire les réponses des autres', async () => {
+  const { make } = setup();
+  const { code } = await ready(make);
+  const alice = make('alice');
+  assert.equal(await alice.store.join(code, 'Alice', '🦊'), null);
+  assert.equal(await alice.store.openQuestion(code, 0), false);
+  await denied(alice.db.set(`${game(code)}/scores/alice`, { total: 5000, last: 1000, correct: true, answered: true, streak: 9 }));
+  await denied(alice.db.set(`${game(code)}/meta/status`, 'end'));
+  await denied(alice.db.get(`${game(code)}/answers/0`));
+  assert.equal(await alice.store.deleteGame(code), false);
+});
+
+test('pseudo unique dans la partie, libéré au départ', async () => {
+  const { make, server } = setup();
+  const { code } = await ready(make);
+  const alice = make('alice');
+  const bob = make('bob');
+  assert.equal(await alice.store.join(code, 'Léa', '🦊'), null);
+  assert.match(await bob.store.join(code, 'lea', '🐼'), /déjà pris/);
+  assert.match(await bob.store.join(code, '', '🐼'), /Choisissez/);
+  await alice.store.leave(code, 'Léa');
+  assert.equal(server.read(`${game(code)}/players/alice`), null);
+  assert.equal(await bob.store.join(code, 'lea', '🐼'), null);
+  assert.equal(server.read(`${game(code)}/players/bob/avatar`), '🐼');
+});
+
+test('partie complète : réponses pendant le compte à rebours, points façon Kahoot, classement', async () => {
+  const { server, make, tick } = setup();
+  const { host, code } = await ready(make);
+  const alice = make('alice');
+  const bob = make('bob');
+  const carol = make('carol');
+  await alice.store.join(code, 'Alice', '🦊');
+  await bob.store.join(code, 'Bob', '🐼');
+  await carol.store.join(code, 'Carol', '🐨');
+  const correct = server.read(`${game(code)}/secret/0/c`);
+  const wrong = (correct + 1) % 4;
+
+  assert.equal(await alice.store.answer(code, '0', correct), false, 'pas de réponse avant l\'ouverture');
+  assert.ok(await host.store.openQuestion(code, 0));
+  const duration = server.read(`${game(code)}/meta/duration`);
+  assert.ok(await alice.store.answer(code, '0', correct)); // instantané : 1000 points
+  assert.equal(await alice.store.answer(code, '0', wrong), false, 'une seule réponse');
+  tick(duration * 500);
+  assert.ok(await bob.store.answer(code, '0', correct)); // à mi-temps : 750 points
+  assert.ok(await carol.store.answer(code, '0', wrong));
+  await denied(alice.db.get(`${game(code)}/answers/0/bob`));
+
+  assert.ok(await host.store.revealQuestion(code));
+  assert.equal(server.read(`${game(code)}/meta/status`), 'reveal');
+  const reveal = server.read(`${game(code)}/reveals/0`);
+  assert.equal(reveal.c, correct);
+  assert.equal(asList(reveal.counts).reduce((a, b) => a + b, 0), 3);
+  assert.deepEqual(server.read(`${game(code)}/scores/alice`), { total: 1000, last: 1000, correct: true, answered: true, streak: 1 });
+  assert.equal(server.read(`${game(code)}/scores/bob/total`), 750);
+  assert.equal(server.read(`${game(code)}/scores/carol/total`), 0);
+
+  assert.ok(await host.store.showScores(code));
+  assert.ok(await host.store.openQuestion(code, 1));
+  assert.equal(await alice.store.answer(code, '0', correct), false, 'question précédente close');
+  tick(server.read(`${game(code)}/meta/duration`) * 1000 + 2500);
+  assert.equal(await bob.store.answer(code, '1', 0), false, 'temps écoulé');
+  assert.ok(await host.store.revealQuestion(code));
+  assert.deepEqual(server.read(`${game(code)}/scores/alice`), { total: 1000, last: 0, correct: false, answered: false, streak: 0 });
+  assert.ok(await host.store.endGame(code));
+  assert.equal(server.read(`${game(code)}/meta/status`), 'end');
+});
+
+test('un spectateur sans pseudo ne peut pas répondre ; l\'animateur peut retirer un joueur', async () => {
+  const { server, make } = setup();
+  const { host, code } = await ready(make);
+  const eve = make('eve');
+  await host.store.openQuestion(code, 0);
+  assert.equal(await eve.store.answer(code, '0', 1), false);
+  const alice = make('alice');
+  await alice.store.join(code, 'Alice', '🦊');
+  assert.ok(await host.store.kick(code, 'alice', 'Alice'));
+  assert.equal(server.read(`${game(code)}/players/alice`), null);
+  assert.equal(await alice.store.answer(code, '0', 1), false);
+});
+
+test('purge : une partie de plus de 24 heures est supprimée par le prochain animateur', async () => {
+  const { server, make, tick } = setup();
+  const { code } = await ready(make);
+  tick(GAME_TTL_MS + 1000);
+  const other = make('other');
+  const id = await other.store.saveTheme({ title: 'Autre', questions: QUESTIONS });
+  await other.store.createGame(id, 2);
+  assert.equal(server.read(game(code)), null);
+  assert.equal(server.read(`${ROOT}/expiry/${code}`), null);
+});
+
+test('suppression d\'une partie par son animateur', async () => {
+  const { server, make } = setup();
+  const { host, code } = await ready(make);
+  assert.ok(await host.store.deleteGame(code));
+  assert.equal(server.read(game(code)), null);
+});

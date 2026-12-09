@@ -1,0 +1,9 @@
+{
+  "name": "quizz",
+  "private": true,
+  "type": "module",
+  "description": "Quiz à choix multiples façon Kahoot pour les ice breakers de rétro, sans publicité",
+  "scripts": {
+    "test": "node --test"
+  }
+}

@@ -1,0 +1,106 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  parseQuestionRows, parseCorrect, parseCsv, jsonRows, pickQuestions, pointsFor, scoreQuestion, leaderboard,
+  themeId, pseudoKey, generateCode, isValidCode, normalizeCode, titleFromFileName, remainingSeconds, TEMPLATE_HEADERS,
+} from '../site/js/quizz-core.js';
+
+test('lecture des lignes : en-têtes repérés, temps et explication facultatifs', () => {
+  const { questions, errors } = parseQuestionRows([
+    ['Mon quiz'],
+    TEMPLATE_HEADERS,
+    ['Capitale de l\'Italie ?', 'Rome', 'Milan', 'Naples', 'Turin', 'a', '', ''],
+    ['2 + 2 ?', '3', '4', '5', '22', 'B', 15, 'Facile.'],
+    [null, null, null],
+  ]);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(questions, [
+    { q: 'Capitale de l\'Italie ?', a: ['Rome', 'Milan', 'Naples', 'Turin'], c: 0, t: 20 },
+    { q: '2 + 2 ?', a: ['3', '4', '5', '22'], c: 1, t: 15, x: 'Facile.' },
+  ]);
+});
+
+test('lecture des lignes : erreurs détaillées par ligne', () => {
+  const { questions, errors } = parseQuestionRows([
+    TEMPLATE_HEADERS,
+    ['Q1', 'a', 'b', 'c', '', 'A'],
+    ['Q2', 'a', 'b', 'c', 'd', 'E'],
+    ['Q3', 'a', 'a', 'c', 'd', 'A'],
+    ['Q4', 'a', 'b', 'c', 'd', 'D', 300],
+    ['Q5', 'a', 'b', 'c', 'd', 'D', '30 s'],
+  ]);
+  assert.equal(questions.length, 1);
+  assert.equal(questions[0].t, 30);
+  assert.deepEqual(errors, [
+    'Ligne 2 : il manque la réponse D.',
+    'Ligne 3 : bonne réponse à indiquer : A, B, C ou D.',
+    'Ligne 4 : deux réponses sont identiques.',
+    'Ligne 5 : temps à indiquer en secondes, entre 5 et 120.',
+  ]);
+  assert.match(parseQuestionRows([]).errors[0], /Aucune question/);
+});
+
+test('bonne réponse : lettre, chiffre ou texte de la réponse', () => {
+  const answers = ['Paris', 'Lyon', 'Nice', 'Lille'];
+  assert.equal(parseCorrect('c', answers), 2);
+  assert.equal(parseCorrect('Réponse D', answers), 3);
+  assert.equal(parseCorrect('2', answers), 1);
+  assert.equal(parseCorrect(' lyon ', answers), 1);
+  assert.equal(parseCorrect('Marseille', answers), null);
+});
+
+test('CSV et JSON', () => {
+  assert.deepEqual(parseCsv('Question;Réponse A\n"Dit ""oui"" ?";"a;b"\r\n'), [['Question', 'Réponse A'], ['Dit "oui" ?', 'a;b']]);
+  const rows = jsonRows([{ question: 'Q', reponses: ['1', '2', '3', '4'], bonne: 2, temps: 10 }]);
+  assert.deepEqual(parseQuestionRows(rows).questions, [{ q: 'Q', a: ['1', '2', '3', '4'], c: 2, t: 10 }]);
+});
+
+test('tirage : nombre demandé, réponses mélangées, bonne réponse suivie', () => {
+  let seed = 42;
+  const random = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+  const source = Array.from({ length: 20 }, (_, i) => ({ q: `Q${i}`, a: [`ok${i}`, 'x', 'y', 'z'], c: 0, t: 20 }));
+  const picked = pickQuestions(source, 10, random);
+  assert.equal(picked.length, 10);
+  assert.equal(new Set(picked.map((p) => p.q)).size, 10);
+  for (const p of picked) assert.equal(p.a[p.c], `ok${p.q.slice(1)}`);
+  assert.ok(new Set(picked.map((p) => p.c)).size > 1, 'la bonne réponse change de place');
+  assert.equal(pickQuestions(source, 50, random).length, 20);
+});
+
+test('points : 1000 instantané, 500 au dernier moment, 0 si faux', () => {
+  assert.equal(pointsFor(true, 0, 20000), 1000);
+  assert.equal(pointsFor(true, 10000, 20000), 750);
+  assert.equal(pointsFor(true, 25000, 20000), 500);
+  assert.equal(pointsFor(false, 0, 20000), 0);
+});
+
+test('score d\'une question et classement avec rangs précédents', () => {
+  const players = { a: { pseudo: 'A', avatar: '🦊', joinedAt: 1 }, b: { pseudo: 'B', avatar: '🐼', joinedAt: 2 }, c: { pseudo: 'C', joinedAt: 3 } };
+  const result = scoreQuestion({
+    answers: { a: { choice: 1, at: 1000 }, b: { choice: 2, at: 1000 } },
+    correct: 1, startedAt: 1000, durationMs: 20000, players, scores: { b: { total: 1500, streak: 2 } },
+  });
+  assert.deepEqual(result.counts, [0, 1, 1, 0]);
+  assert.deepEqual(result.scores.a, { total: 1000, last: 1000, correct: true, answered: true, streak: 1 });
+  assert.deepEqual(result.scores.b, { total: 1500, last: 0, correct: false, answered: true, streak: 0 });
+  assert.equal(result.scores.c.answered, false);
+  const board = leaderboard(players, result.scores);
+  assert.deepEqual(board.map((r) => [r.pseudo, r.rank, r.previousRank]), [['B', 1, 1], ['A', 2, 2], ['C', 3, 2]]);
+});
+
+test('identifiants : code de partie, thème, pseudo, titre depuis le fichier', () => {
+  const code = generateCode(() => 0.99);
+  assert.ok(isValidCode(code));
+  assert.equal(normalizeCode(' ab-cd9 '), 'ABCD');
+  assert.equal(isValidCode('ABCI'), false);
+  assert.equal(themeId('  Culture G : l\'année 2026 !'), 'culture-g-l-annee-2026');
+  assert.equal(pseudoKey('Léa.B'), 'lea_b');
+  assert.equal(titleFromFileName('culture-g_2026.xlsx'), 'Culture g 2026');
+});
+
+test('temps restant selon l\'heure du serveur', () => {
+  const meta = { status: 'question', startedAt: 1000, duration: 20 };
+  assert.equal(remainingSeconds(meta, 6000), 15);
+  assert.equal(remainingSeconds(meta, 30000), 0);
+  assert.equal(remainingSeconds({ ...meta, status: 'reveal' }, 6000), 0);
+});

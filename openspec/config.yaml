@@ -1,0 +1,30 @@
+schema: spec-driven
+
+# Project context: constraints an agent cannot infer from the code.
+context: |
+  Rédiger tous les artefacts OpenSpec (proposal, design, specs, tasks) en français.
+  Quiz à choix multiples façon Kahoot pour les ice breakers des rétrospectives de l'auteur, sans publicité, dépôt public.
+  Chaque question a exactement 4 réponses, dont une seule est juste. Les questions sont regroupées en thèmes
+  (culture générale de l'année, etc.), importés depuis Excel (modèle vide téléchargeable), CSV ou JSON, et partagés
+  entre animateurs. L'outil reste neutre : aucun thème n'est codé en dur.
+  L'animateur choisit un thème et un nombre de questions (10 par défaut, tirées au hasard), projette le code, l'adresse
+  et le QR code ; les joueurs rejoignent avec un pseudo et un avatar, sans compte, le plus souvent depuis leur ordinateur
+  pendant une rétro à distance : la question et les 4 réponses s'affichent donc aussi sur l'écran de chaque joueur.
+  L'animateur fait défiler les questions ; compte à rebours, révélation, puis classement qui évolue à chaque question,
+  et podium final. Points façon Kahoot : 1000 à 500 selon la rapidité pour une bonne réponse, 0 sinon.
+  Sons synthétisés sur l'écran de l'animateur ; musique facultative, désactivée par défaut.
+  Hébergement : site statique sur GitHub Pages (https://agileroy.github.io/quizz/), sans serveur à maintenir.
+  Temps réel : Firebase Realtime Database (offre gratuite, connexion anonyme), branche quizz du projet Firebase
+  roti-vleroy, partagé avec le ROTI et la météo du sprint ; les règles (database.rules.json) sont éditées, testées et
+  publiées par le dépôt roti, seul éditeur ; ce dépôt en garde une copie dans tests/database.rules.json.
+  Aucun autre service tiers (ni police web, ni CDN, ni traceur, ni publicité). N'utiliser que HTTPS (port 443).
+  Le VPN de l'entreprise (proxy Zscaler) bloque GitHub Pages et Firebase.
+  Stack : HTML/CSS/JavaScript vanilla en modules ES, sans framework ni étape de build (dossier site/), sans bibliothèque
+  (lecture et écriture Excel faites maison dans site/js/xlsx.js).
+  Identité visuelle des outils frères : mêmes couleurs de base, polices système, thème clair et sombre avec
+  bouton de bascule mémorisé ; quatre couleurs de réponse, chacune avec sa forme.
+  Architecture : site/js/quizz-core.js logique pure testée avec Node.js ; site/js/quizz-store.js actions sur la base ;
+  site/js/firebase-db.js seul module qui parle à Firebase, site/js/memory-db.js même interface en mémoire (tests et
+  mode démo ?demo) ; site/js/ui.js interface. Interface en français, sans compte.
+  Tests : lanceur intégré de Node.js (npm test), à faire évoluer avec chaque changement de comportement ;
+  la publication GitHub Actions est bloquée si un test échoue.

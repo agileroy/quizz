@@ -1,0 +1,18 @@
+# Site Publication Specification
+
+## Purpose
+Publication sur GitHub Pages, interface (langue, appareils, thème), connexion au service temps réel et règles de sécurité.
+
+## Requirements
+
+### Requirement: Publication automatique
+Le site SHALL être publié sur GitHub Pages, à l'adresse https://agileroy.github.io/quizz/, à chaque push sur `main`, après les tests automatiques ; la publication MUST NOT avoir lieu si un test échoue.
+
+### Requirement: Interface et appareils
+L'interface SHALL être en français, utilisable sur ordinateur et sur téléphone (360 px et plus) sans défilement horizontal, en thème clair et en thème sombre (choix mémorisé, réglage du système par défaut). Le site MUST NOT afficher de publicité ni charger de traceur.
+
+### Requirement: Connexion au service temps réel
+Le site SHALL n'utiliser que HTTPS vers Firebase. Si la connexion est perdue, un message « Connexion perdue, reconnexion… » SHALL s'afficher et disparaître à son retour, sans recharger la page. Le compte à rebours de l'animateur SHALL continuer si son onglet passe en arrière-plan.
+
+### Requirement: Règles de sécurité partagées
+Les règles de la branche `quizz` SHALL être éditées, testées et publiées par le dépôt `roti` (projet Firebase `roti-vleroy`) ; ce dépôt SHALL en garder une copie identique dans `tests/database.rules.json`, sous laquelle tournent ses tests. La branche `quizz` MUST NOT faire référence aux branches des autres outils.
