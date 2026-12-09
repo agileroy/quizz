@@ -225,7 +225,18 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0;
 }
 .join-card { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .join-label { text-transform: uppercase; letter-spacing: 0.1em; font-size: 0.85rem; font-weight: 700; color: var(--muted); }
-.join-url { font-size: clamp(1rem, 0.8rem + 1vw, 1.5rem); font-weight: 650; overflow-wrap: anywhere; }
+.join-url { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: clamp(1rem, 0.8rem + 1vw, 1.5rem); font-weight: 650; overflow-wrap: anywhere; }
+.copy-button {
+  flex: none; display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--muted); cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+.copy-button:hover { color: var(--text); background: var(--surface-2); }
+.copy-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.copy-button .icon-done { display: none; }
+.copy-button.is-done { color: var(--good); border-color: var(--good); }
+.copy-button.is-done .icon-copy { display: none; }
+.copy-button.is-done .icon-done { display: block; }
 .join-code-big { font-size: clamp(3rem, 2rem + 5vw, 6rem); font-weight: 850; letter-spacing: 0.16em; line-height: 1; font-variant-numeric: tabular-nums; }
 .qr {
   width: clamp(140px, 18vw, 220px); aspect-ratio: 1; padding: 6px; border: 0; border-radius: 12px; background: #fff; cursor: zoom-in;

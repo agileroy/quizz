@@ -760,8 +760,17 @@ export async function startApp(store, { demo = false } = {}) {
       if (await store.deleteGame(code)) go({});
     };
     $('copy-url').onclick = async () => {
-      try { await navigator.clipboard.writeText(joinUrl); $('copy-url').textContent = 'Copié !'; } catch { $('copy-url').textContent = 'Copie impossible'; }
-      setTimeout(() => { $('copy-url').textContent = 'Copier'; }, 1500);
+      const button = $('copy-url');
+      let ok = true;
+      try { await navigator.clipboard.writeText(joinUrl); } catch { ok = false; }
+      button.classList.toggle('is-done', ok);
+      button.title = ok ? 'Lien copié' : 'Copie impossible';
+      button.setAttribute('aria-label', button.title);
+      setTimeout(() => {
+        button.classList.remove('is-done');
+        button.title = 'Copier le lien';
+        button.setAttribute('aria-label', button.title);
+      }, 1500);
     };
     $('qr').onclick = () => $('qr-dialog').showModal();
 
