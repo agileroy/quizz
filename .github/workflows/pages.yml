@@ -26,13 +26,12 @@ jobs:
       - run: npm test
 
   # Pas de job « rules » : les règles de la branche quizz sont publiées par le dépôt roti (projet roti-vleroy).
-  deploy:
+  # Envoi du site puis publication dans deux jobs distincts : deploy-pages cherche le paquet juste après l'envoi,
+  # et la liste des paquets de GitHub met un instant à se mettre à jour (erreur « No artifacts named github-pages »).
+  build:
     needs: test
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - name: Versionner les fichiers (évite les styles et scripts en cache après une mise à jour)
@@ -41,5 +40,15 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Laisser à GitHub le temps d'enregistrer le paquet du site
+        run: sleep 15
       - id: deployment
         uses: actions/deploy-pages@v4
