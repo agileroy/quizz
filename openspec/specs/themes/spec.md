@@ -6,7 +6,7 @@ Bibliothèque de thèmes partagée entre animateurs : import depuis un fichier, 
 ## Requirements
 
 ### Requirement: Format des questions
-Une question SHALL comporter un texte (300 caractères au plus), exactement 4 réponses différentes (150 caractères au plus chacune), une seule bonne réponse, un temps de réponse entre 5 et 120 secondes (20 par défaut) et une explication facultative (500 caractères au plus). Un thème SHALL compter de 1 à 500 questions.
+Une question SHALL comporter un texte (300 caractères au plus), exactement 4 réponses différentes (150 caractères au plus chacune), une seule bonne réponse, un temps de réponse entre 5 et 120 secondes (20 par défaut) une explication facultative (500 caractères au plus) et une catégorie facultative (40 caractères au plus). Un thème SHALL compter de 1 à 500 questions.
 
 #### Scenario: Deux réponses identiques
 - **GIVEN** un fichier dont la ligne 4 a deux réponses identiques

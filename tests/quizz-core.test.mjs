@@ -104,3 +104,24 @@ test('temps restant selon l\'heure du serveur', () => {
   assert.equal(remainingSeconds(meta, 30000), 0);
   assert.equal(remainingSeconds({ ...meta, status: 'reveal' }, 6000), 0);
 });
+
+test('catégories : lues dans le fichier, comptées, et tirage équilibré entre elles', async () => {
+  const { categoriesOf } = await import('../site/js/quizz-core.js');
+  const rows = [TEMPLATE_HEADERS, ['Q ?', 'a', 'b', 'c', 'd', 'A', '', '', ' Musique ']];
+  assert.equal(parseQuestionRows(rows).questions[0].k, 'Musique');
+  const source = [
+    ...Array.from({ length: 16 }, (_, i) => ({ q: `S${i}`, a: ['w', 'x', 'y', 'z'], c: 0, t: 20, k: 'Sport' })),
+    ...Array.from({ length: 3 }, (_, i) => ({ q: `M${i}`, a: ['w', 'x', 'y', 'z'], c: 0, t: 20, k: 'Musique' })),
+    ...Array.from({ length: 3 }, (_, i) => ({ q: `C${i}`, a: ['w', 'x', 'y', 'z'], c: 0, t: 20, k: 'Cinéma' })),
+    ...Array.from({ length: 3 }, (_, i) => ({ q: `P${i}`, a: ['w', 'x', 'y', 'z'], c: 0, t: 20, k: 'Politique' })),
+  ];
+  assert.deepEqual(categoriesOf(source).map((c) => [c.name, c.count]), [['Sport', 16], ['Cinéma', 3], ['Musique', 3], ['Politique', 3]]);
+  let seed = 11;
+  const random = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+  for (let run = 0; run < 20; run += 1) {
+    const picked = pickQuestions(source, 10, random);
+    const sport = picked.filter((p) => p.k === 'Sport').length;
+    assert.ok(sport <= 4, `au plus 4 questions de sport sur 10 (et non ${sport})`);
+    assert.equal(new Set(picked.slice(0, 4).map((p) => p.k)).size, 4, 'les 4 premières questions couvrent les 4 catégories');
+  }
+});

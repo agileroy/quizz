@@ -6,7 +6,7 @@
 import {
   GAME_TTL_MS, STATUS, LIMITS, AVATARS, MODES, DEFAULT_LIVES, MIN_LIVES, MAX_LIVES, BATTLE_QUESTIONS,
   generateCode, isValidThemeId, themeId, pickQuestions, pickBattleQuestions, pairPlayers, resolveBattle,
-  pseudoKey, cleanText, validatePseudo, scoreQuestion,
+  pseudoKey, cleanText, validatePseudo, scoreQuestion, categoriesOf,
 } from './quizz-core.js?v=__VERSION__';
 
 export const ROOT = 'quizz';
@@ -28,6 +28,7 @@ function questionFromDb(item) {
   if (!item) return null;
   const out = { q: item.q, a: asList(item.a), c: item.c, t: item.t };
   if (item.x) out.x = item.x;
+  if (item.k) out.k = item.k;
   return out;
 }
 
@@ -85,10 +86,14 @@ export function createQuizzStore(db, { random = cryptoRandom } = {}) {
       if (questions.length > LIMITS.questions) throw new Error(`${LIMITS.questions} questions au plus par thème.`);
       const id = themeId(cleanTitle);
       const value = {
-        meta: { title: cleanTitle, description: cleanDescription, count: questions.length, updatedAt: db.TIMESTAMP },
+        meta: {
+          title: cleanTitle, description: cleanDescription, count: questions.length,
+          categories: categoriesOf(questions).length, updatedAt: db.TIMESTAMP,
+        },
         questions: questions.map((item) => {
           const out = { q: item.q, a: item.a, c: item.c, t: item.t };
           if (item.x) out.x = item.x;
+          if (item.k) out.k = item.k;
           return out;
         }),
       };
@@ -136,7 +141,7 @@ export function createQuizzStore(db, { random = cryptoRandom } = {}) {
             mode: battle ? MODES.battle : MODES.classic,
             ...(battle ? { lives: Math.min(MAX_LIVES, Math.max(MIN_LIVES, Math.round(lives) || DEFAULT_LIVES)) } : {}),
           },
-          questions: picked.map(({ q, a, t }) => ({ q, a, t })),
+          questions: picked.map(({ q, a, t, k }) => (k ? { q, a, t, k } : { q, a, t })),
           secret: picked.map(({ c, x }) => (x ? { c, x } : { c })),
         });
         return code;

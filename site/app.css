@@ -657,3 +657,13 @@ button.player-pill:hover { border-color: var(--bad); }
   border-radius: 0 0 8px 8px; background: var(--yellow); color: var(--on-bright); font-size: 0.7rem; font-weight: 900; text-transform: uppercase; letter-spacing: 0.04em;
 }
 .answers.is-locked .answer:not(.is-chosen) { opacity: 0.35; filter: grayscale(0.7); box-shadow: none; }
+
+/* Catégorie de la question : étiquette collée au-dessus de la question. */
+.category-chip {
+  align-self: center; margin-bottom: -26px; position: relative; z-index: 1; padding: 3px 14px;
+  border: 3px solid var(--line); border-radius: 999px; background: var(--yellow); color: var(--on-bright);
+  box-shadow: 3px 3px 0 var(--drop); font-weight: 900; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em;
+  transform: rotate(-2deg);
+}
+.question-text { padding-top: 26px; }
+.import-categories { display: block; margin-top: 4px; font-weight: 600; color: var(--muted); }

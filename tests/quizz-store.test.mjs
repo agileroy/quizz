@@ -42,7 +42,7 @@ test('thème : enregistré, relu, remplacé par un import du même titre, suppri
   const { store } = make('alice');
   const id = await store.saveTheme({ title: '  Culture   G 2026 ', questions: QUESTIONS });
   assert.equal(id, 'culture-g-2026');
-  assert.deepEqual(server.read(`${ROOT}/themes/${id}/meta`), { title: 'Culture G 2026', description: '', count: 6, updatedAt: now() });
+  assert.deepEqual(server.read(`${ROOT}/themes/${id}/meta`), { title: 'Culture G 2026', description: '', count: 6, categories: 0, updatedAt: now() });
   const theme = await store.getTheme(id);
   assert.deepEqual(theme.questions, QUESTIONS);
   await store.saveTheme({ title: 'culture g 2026', questions: QUESTIONS.slice(0, 2) });

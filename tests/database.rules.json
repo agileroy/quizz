@@ -259,6 +259,9 @@
             "count": {
               ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 500 && newData.val() % 1 === 0"
             },
+            "categories": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 500 && newData.val() % 1 === 0"
+            },
             "updatedAt": {
               ".validate": "newData.isNumber() && newData.val() === now"
             },
@@ -280,6 +283,9 @@
               },
               "t": {
                 ".validate": "newData.isNumber() && newData.val() >= 5 && newData.val() <= 120 && newData.val() % 1 === 0"
+              },
+              "k": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
               },
               "$other": {
                 ".validate": false
@@ -374,6 +380,9 @@
               },
               "t": {
                 ".validate": "newData.isNumber() && newData.val() >= 5 && newData.val() <= 120 && newData.val() % 1 === 0"
+              },
+              "k": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
               },
               "$other": {
                 ".validate": false

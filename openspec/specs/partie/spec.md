@@ -6,7 +6,7 @@ Déroulé d'une partie : création, salle d'attente, questions, révélation, cl
 ## Requirements
 
 ### Requirement: Création
-L'animateur SHALL choisir un thème et un nombre de questions (10 par défaut, au plus le nombre de questions du thème). Les questions SHALL être tirées au hasard et leurs réponses mélangées. La partie SHALL recevoir un code libre de 4 lettres (sans I, L ni O) ; son adresse et un QR code SHALL être affichés. Les parties de plus de 24 heures SHALL être supprimées automatiquement.
+L'animateur SHALL choisir un thème et un nombre de questions (10 par défaut, au plus le nombre de questions du thème). Les questions SHALL être tirées au hasard, à tour de rôle dans chaque catégorie du thème (une question de chaque catégorie, dans un ordre au hasard, avant d'en reprendre une dans la même), et leurs réponses mélangées. La catégorie de chaque question SHALL être affichée avec elle. La partie SHALL recevoir un code libre de 4 lettres (sans I, L ni O) ; son adresse et un QR code SHALL être affichés. Les parties de plus de 24 heures SHALL être supprimées automatiquement.
 
 ### Requirement: Joueurs
 Un joueur SHALL rejoindre avec un pseudo (24 caractères au plus, unique dans la partie sans tenir compte des majuscules ni des accents) et un avatar, sans compte ; pseudo et avatar SHALL être mémorisés dans le navigateur et modifiables en salle d'attente. Un joueur SHALL pouvoir rejoindre une partie commencée. L'animateur SHALL pouvoir retirer un joueur.

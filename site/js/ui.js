@@ -3,7 +3,7 @@
 
 import {
   AVATARS, DEFAULT_COUNT, LETTERS, STATUS, MODES, DEFAULT_LIVES, battleRanking, duelMessage, TEMPLATE_HEADERS, isValidCode, normalizeCode, parseQuestionRows, parseCsv,
-  jsonRows, templateSheets, themeSheets, titleFromFileName, leaderboard, remainingSeconds, onlinePlayers, plural, validatePseudo,
+  jsonRows, categoriesOf, templateSheets, themeSheets, titleFromFileName, leaderboard, remainingSeconds, onlinePlayers, plural, validatePseudo,
 } from './quizz-core.js?v=__VERSION__';
 import { asList } from './quizz-store.js?v=__VERSION__';
 import { readXlsx, writeXlsx } from './xlsx.js?v=__VERSION__';
@@ -394,7 +394,7 @@ export async function startApp(store, { demo = false } = {}) {
       $('theme-list').replaceChildren(...list.map((theme) => el('li', { class: 'theme-item' }, [
         el('div', { class: 'theme-main' }, [
           el('span', { class: 'theme-name', text: theme.title }),
-          el('span', { class: 'theme-meta', text: [plural(theme.count, 'question', 'questions'), theme.description, theme.updatedAt ? `mis à jour le ${formatDate(theme.updatedAt)}` : ''].filter(Boolean).join(' · ') }),
+          el('span', { class: 'theme-meta', text: [plural(theme.count, 'question', 'questions') + (theme.categories ? ` en ${plural(theme.categories, 'catégorie', 'catégories')}` : ''), theme.description, theme.updatedAt ? `mis à jour le ${formatDate(theme.updatedAt)}` : ''].filter(Boolean).join(' · ') }),
         ]),
         el('div', { class: 'theme-actions' }, [
           el('button', { type: 'button', class: 'button button-ghost button-small', text: 'Exporter', title: 'Télécharger le thème en Excel, pour le modifier puis le réimporter', onclick: () => exportTheme(theme) }),
@@ -484,6 +484,8 @@ export async function startApp(store, { demo = false } = {}) {
       summary.textContent = questions.length
         ? `${plural(questions.length, 'question prête', 'questions prêtes')} dans « ${file.name} »${errors.length ? ` ; ${plural(errors.length, 'ligne ignorée', 'lignes ignorées')} :` : '.'}`
         : `Aucune question utilisable dans « ${file.name} » :`;
+      const cats = categoriesOf(questions);
+      if (cats.length) summary.append(el('span', { class: 'import-categories', text: `Catégories : ${cats.map((c) => `${c.name} (${c.count})`).join(', ')}` }));
       $('import-errors').replaceChildren(...errors.map((text) => el('li', { text })));
       $('import-title').value = titleFromFileName(file.name);
       $('import-description').value = '';
@@ -629,6 +631,8 @@ export async function startApp(store, { demo = false } = {}) {
       builtFor = i;
       renderIndex();
       $('hq-text').textContent = question.q;
+      $('hq-category').textContent = question.k ?? '';
+      $('hq-category').hidden = !question.k;
       $('hq-answers').replaceChildren(...asList(question.a).map((text, n) => answerTile(text, n)));
       $('hq-answers').classList.remove('is-revealed');
       $('hq-explanation').hidden = true;
@@ -1026,6 +1030,8 @@ export async function startApp(store, { demo = false } = {}) {
       builtFor = i;
       $('pq-index').textContent = isBattle(meta()) ? `Question ${i + 1}` : `Question ${i + 1} / ${meta().total}`;
       $('pq-text').textContent = question.q;
+      $('pq-category').textContent = question.k ?? '';
+      $('pq-category').hidden = !question.k;
       renderMyDuel();
       $('pq-answers').replaceChildren(...asList(question.a).map((text, n) => {
         const tile = answerTile(text, n, 'button');

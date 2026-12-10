@@ -10,7 +10,7 @@ export const DEFAULT_COUNT = 10;
 export const MAX_POINTS = 1000;
 export const GRACE_MS = 2000; // délai accordé au réseau après la fin du compte à rebours
 export const LIMITS = {
-  title: 80, description: 200, question: 300, answer: 150, explanation: 500, pseudo: 24, questions: 500,
+  title: 80, description: 200, question: 300, answer: 150, explanation: 500, pseudo: 24, questions: 500, category: 40,
 };
 export const LETTERS = ['A', 'B', 'C', 'D'];
 export const STATUS = { lobby: 'lobby', question: 'question', reveal: 'reveal', scores: 'scores', end: 'end' };
@@ -81,9 +81,10 @@ const HEADERS = {
   c: ['bonne reponse', 'reponse correcte', 'bonne', 'correcte', 'solution', 'reponse'],
   t: ['temps (s)', 'temps', 'duree', 'duree (s)', 'secondes', 'temps (secondes)'],
   x: ['explication', 'explications', 'commentaire', 'anecdote', 'info'],
+  k: ['categorie', 'categories', 'rubrique', 'domaine', 'sous-theme', 'sujet'],
 };
 
-export const TEMPLATE_HEADERS = ['Question', 'Réponse A', 'Réponse B', 'Réponse C', 'Réponse D', 'Bonne réponse', 'Temps (s)', 'Explication'];
+export const TEMPLATE_HEADERS = ['Question', 'Réponse A', 'Réponse B', 'Réponse C', 'Réponse D', 'Bonne réponse', 'Temps (s)', 'Explication', 'Catégorie'];
 
 function headerField(cell) {
   const name = fold(cell).replace(/\s*\*$/, '');
@@ -123,7 +124,7 @@ export function parseQuestionRows(rows) {
     const found = readHeader(rows[i] ?? []);
     if (found) { columns = found; start = i + 1; break; }
   }
-  if (!columns) columns = { q: 0, a0: 1, a1: 2, a2: 3, a3: 4, c: 5, t: 6, x: 7 };
+  if (!columns) columns = { q: 0, a0: 1, a1: 2, a2: 3, a3: 4, c: 5, t: 6, x: 7, k: 8 };
 
   const questions = [];
   const errors = [];
@@ -156,12 +157,15 @@ export function parseQuestionRows(rows) {
     }
     const x = get('x');
     if (x.length > LIMITS.explanation) problems.push(`explication trop longue (${LIMITS.explanation} caractères au plus)`);
+    const k = get('k');
+    if (k.length > LIMITS.category) problems.push(`catégorie trop longue (${LIMITS.category} caractères au plus)`);
     if (problems.length) {
       errors.push(`Ligne ${line} : ${problems.join(', ')}.`);
       continue;
     }
     const question = { q, a, c, t };
     if (x) question.x = x;
+    if (k) question.k = k;
     questions.push(question);
   }
   if (!questions.length && !errors.length) errors.push('Aucune question trouvée : utilisez le modèle à télécharger.');
@@ -207,6 +211,7 @@ export function jsonRows(data) {
       item.question ?? item.q ?? '', answers[0] ?? '', answers[1] ?? '', answers[2] ?? '', answers[3] ?? '',
       typeof correct === 'number' ? LETTERS[correct] ?? '' : correct ?? '',
       item.temps ?? item.time ?? item.t ?? '', item.explication ?? item.explanation ?? item.x ?? '',
+      item.categorie ?? item.category ?? item.k ?? '',
     ];
   })];
 }
@@ -222,16 +227,17 @@ const GUIDE = [
   ['Bonne réponse : la lettre de la seule bonne réponse, A, B, C ou D.'],
   ['Temps (s) : facultatif, le temps pour répondre, entre 5 et 120 secondes (20 par défaut).'],
   ['Explication : facultative, affichée à tous quand la bonne réponse est révélée (500 caractères au plus).'],
+  ['Catégorie : facultative (Sport, Musique, Cinéma…). Les questions d\'une partie sont tirées à tour de rôle dans chaque catégorie, pour varier les sujets.'],
   [''],
   ['Les réponses sont mélangées à chaque partie : la bonne réponse n\'est pas toujours à la même place à l\'écran.'],
   ['Le titre du thème se choisit à l\'import (proposé à partir du nom du fichier).'],
   [''],
   ['Exemple :'],
   TEMPLATE_HEADERS,
-  ['Quelle planète est surnommée « la planète rouge » ?', 'Vénus', 'Mars', 'Jupiter', 'Mercure', 'B', 15, 'Son sol est riche en oxyde de fer.'],
+  ['Quelle planète est surnommée « la planète rouge » ?', 'Vénus', 'Mars', 'Jupiter', 'Mercure', 'B', 15, 'Son sol est riche en oxyde de fer.', 'Sciences'],
 ];
 
-const COLUMN_WIDTHS = [60, 28, 28, 28, 28, 15, 11, 60];
+const COLUMN_WIDTHS = [60, 28, 28, 28, 28, 15, 11, 60, 18];
 
 function questionSheet(rows) {
   return {
@@ -252,7 +258,7 @@ export function templateSheets() {
 /** Onglets d'un thème exporté (pour writeXlsx), à modifier puis réimporter. */
 export function themeSheets(questions) {
   return [
-    questionSheet(questions.map((item) => [...[item.q], ...item.a, LETTERS[item.c], item.t ?? DEFAULT_TIME, item.x ?? ''])),
+    questionSheet(questions.map((item) => [...[item.q], ...item.a, LETTERS[item.c], item.t ?? DEFAULT_TIME, item.x ?? '', item.k ?? ''])),
     { name: 'Mode d\'emploi', rows: GUIDE, widths: [110], header: false },
   ];
 }
@@ -274,16 +280,43 @@ function shuffle(list, random) {
   return out;
 }
 
+/** Catégories d'une liste de questions : [{ name, count }], de la plus fournie à la moins fournie. */
+export function categoriesOf(questions) {
+  const counts = new Map();
+  for (const item of questions) if (item.k) counts.set(item.k, (counts.get(item.k) ?? 0) + 1);
+  return [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'fr'));
+}
+
 /**
- * Tire `count` questions au hasard et mélange leurs réponses.
- * Renvoie [{ q, a, t, x, c }] où `c` est l'indice de la bonne réponse après mélange.
+ * Ordre de tirage équilibré entre catégories : tour après tour, une question de chaque catégorie qui en a
+ * encore (dans un ordre au hasard à chaque tour). Les questions sans catégorie forment une catégorie à part.
+ */
+function balancedOrder(questions, random) {
+  const groups = new Map();
+  for (const item of shuffle(questions, random)) {
+    const key = fold(item.k ?? '');
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(item);
+  }
+  const lists = [...groups.values()];
+  const out = [];
+  while (out.length < questions.length) {
+    for (const list of shuffle(lists.filter((l) => l.length), random)) out.push(list.shift());
+  }
+  return out;
+}
+
+/**
+ * Tire `count` questions au hasard, en alternant les catégories (pas 8 questions de sport sur 10),
+ * et mélange leurs réponses. Renvoie [{ q, a, t, x, k, c }] où `c` est l'indice de la bonne réponse après mélange.
  */
 export function pickQuestions(questions, count, random = Math.random) {
-  const chosen = shuffle(questions, random).slice(0, Math.max(1, Math.min(count, questions.length)));
+  const chosen = balancedOrder(questions, random).slice(0, Math.max(1, Math.min(count, questions.length)));
   return chosen.map((item) => {
     const order = shuffle([0, 1, 2, 3], random);
     const out = { q: item.q, a: order.map((i) => item.a[i]), c: order.indexOf(item.c), t: item.t ?? DEFAULT_TIME };
     if (item.x) out.x = item.x;
+    if (item.k) out.k = item.k;
     return out;
   });
 }
