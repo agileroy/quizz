@@ -2,7 +2,9 @@
 // Il expose la même interface que memory-db.js, ce qui permet de tester roti-store.js sans Firebase.
 
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
-import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
+import {
+  getAuth, signInAnonymously, GoogleAuthProvider, signInWithPopup, signOut,
+} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
   getDatabase, ref, onValue, get, set, update, remove, push, onDisconnect, runTransaction, serverTimestamp,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-database.js';
@@ -18,18 +20,35 @@ export function createFirebaseDb(firebaseConfig) {
     TIMESTAMP: serverTimestamp(),
     get uid() { return uid; },
 
-    /** Connexion anonyme : l'identifiant est conservé par le navigateur (rechargements, onglets). */
-    start() {
-      return new Promise((resolve, reject) => {
-        const stop = onAuthStateChanged(auth, (user) => {
-          if (!user) return;
-          stop();
-          uid = user.uid;
-          onValue(ref(db, '.info/serverTimeOffset'), (snap) => { offset = snap.val() ?? 0; });
-          resolve(uid);
-        }, reject);
-        signInAnonymously(auth).catch(reject);
-      });
+    /**
+     * Connexion anonyme : l'identifiant est conservé par le navigateur (rechargements, onglets).
+     * Une session Google de l'administrateur, si elle existe, est gardée telle quelle.
+     */
+    async start() {
+      await auth.authStateReady();
+      if (!auth.currentUser) await signInAnonymously(auth);
+      uid = auth.currentUser.uid;
+      onValue(ref(db, '.info/serverTimeOffset'), (snap) => { offset = snap.val() ?? 0; });
+      return uid;
+    },
+
+    /** Adresse e-mail vérifiée du compte Google connecté (null en connexion anonyme). */
+    get email() {
+      const user = auth.currentUser;
+      return user && !user.isAnonymous && user.emailVerified ? user.email : null;
+    },
+
+    /** Connexion Google (administrateur) ; la page est ensuite rechargée par l'appelant. */
+    async signInAdmin() {
+      await signInWithPopup(auth, new GoogleAuthProvider());
+      uid = auth.currentUser.uid;
+    },
+
+    /** Retour à une connexion anonyme. */
+    async signOutAdmin() {
+      await signOut(auth);
+      await signInAnonymously(auth);
+      uid = auth.currentUser.uid;
     },
 
     serverNow() { return Date.now() + offset; },

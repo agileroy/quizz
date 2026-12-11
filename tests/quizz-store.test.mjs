@@ -20,8 +20,8 @@ function setup() {
   let seed = 42;
   const random = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
   const server = createMemoryServer({ now: () => clock, rules: checker });
-  const make = (uid) => {
-    const db = server.client(uid);
+  const make = (uid, token) => {
+    const db = server.client(uid, token);
     return { db, store: createQuizzStore(db, { random }) };
   };
   return { server, make, tick: (ms) => { clock += ms; }, now: () => clock };
@@ -37,25 +37,46 @@ async function ready(make) {
   return { host, id, code };
 }
 
-test('thème : enregistré, relu, remplacé par un import du même titre, supprimé', async () => {
+test('thème : enregistré, relu, remplacé par son auteur, supprimé par l\'administrateur seul', async () => {
   const { server, make, now } = setup();
   const { store } = make('alice');
   const id = await store.saveTheme({ title: '  Culture   G 2026 ', questions: QUESTIONS });
   assert.equal(id, 'culture-g-2026');
-  assert.deepEqual(server.read(`${ROOT}/themes/${id}/meta`), { title: 'Culture G 2026', description: '', count: 6, categories: 0, updatedAt: now() });
+  assert.deepEqual(server.read(`${ROOT}/themes/${id}/meta`), { title: 'Culture G 2026', description: '', count: 6, categories: 0, updatedAt: now(), owner: 'alice' });
   const theme = await store.getTheme(id);
   assert.deepEqual(theme.questions, QUESTIONS);
   await store.saveTheme({ title: 'culture g 2026', questions: QUESTIONS.slice(0, 2) });
   assert.equal((await store.getTheme(id)).count, 2);
-  assert.ok(await store.themeExists('Culture G 2026'));
-  assert.ok(await store.deleteTheme(id));
+  assert.equal((await store.findTheme('Culture G 2026')).owner, 'alice');
+  assert.equal(store.isAdmin, false);
+  assert.equal(await store.deleteTheme(id), false);
+  const bob = make('bob').store;
+  await assert.rejects(bob.saveTheme({ title: 'Culture G 2026', questions: QUESTIONS }), /quelqu'un d'autre/);
+  assert.equal(bob.canReplace(await bob.findTheme('Culture G 2026')), false);
+  const admin = make('vincent', { email: 'vinchou59@gmail.com', email_verified: true }).store;
+  assert.equal(admin.isAdmin, true);
+  assert.equal(admin.canReplace(await admin.findTheme('Culture G 2026')), true);
+  assert.ok(await admin.deleteTheme(id));
   assert.equal(await store.getTheme(id), null);
+});
+
+test('administrateur : la connexion de démo donne les droits, la déconnexion les retire', async () => {
+  const { make } = setup();
+  const { store } = make('alice');
+  await store.saveTheme({ title: 'Test', questions: QUESTIONS });
+  const other = make('bob').store;
+  await other.signInAdmin();
+  assert.equal(other.isAdmin, true);
+  assert.equal(other.email, 'vinchou59@gmail.com');
+  assert.ok(await other.deleteTheme('test'));
+  await other.signOutAdmin();
+  assert.equal(other.isAdmin, false);
 });
 
 test('thème : la base refuse une question mal formée', async () => {
   const { make } = setup();
   const { db } = make('alice');
-  const bad = { meta: { title: 'X', count: 1, updatedAt: db.TIMESTAMP }, questions: [{ q: 'Q', a: ['1', '2', '3'], c: 0, t: 20 }] };
+  const bad = { meta: { title: 'X', count: 1, updatedAt: db.TIMESTAMP, owner: 'alice' }, questions: [{ q: 'Q', a: ['1', '2', '3'], c: 0, t: 20 }] };
   await denied(db.set(`${ROOT}/themes/x`, bad));
   bad.questions[0].a.push('4');
   bad.questions[0].c = 4;
@@ -122,7 +143,17 @@ test('partie complète : réponses pendant le compte à rebours, points façon K
   assert.ok(await host.store.openQuestion(code, 0));
   const duration = server.read(`${game(code)}/meta/duration`);
   assert.ok(await alice.store.answer(code, '0', correct)); // instantané : 1000 points
-  assert.equal(await alice.store.answer(code, '0', wrong), false, 'une seule réponse');
+  // Changement d'avis : la dernière réponse compte, avec son heure ; recliquer la même garde l'heure d'origine.
+  tick(duration * 100);
+  assert.ok(await alice.store.answer(code, '0', wrong));
+  assert.equal(server.read(`${game(code)}/answers/0/alice/choice`), wrong);
+  assert.ok(await alice.store.answer(code, '0', wrong), 'même choix : rien à réécrire');
+  const firstAt = server.read(`${game(code)}/answers/0/alice/at`);
+  tick(duration * 100);
+  assert.ok(await alice.store.answer(code, '0', wrong));
+  assert.equal(server.read(`${game(code)}/answers/0/alice/at`), firstAt);
+  tick(-duration * 200);
+  assert.ok(await alice.store.answer(code, '0', correct)); // instantané : 1000 points
   tick(duration * 500);
   assert.ok(await bob.store.answer(code, '0', correct)); // à mi-temps : 750 points
   assert.ok(await carol.store.answer(code, '0', wrong));

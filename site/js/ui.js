@@ -307,7 +307,6 @@ export async function startApp(store, { demo = false } = {}) {
       if (list.some((t) => t.id === previous)) select.value = previous;
       $('create-fields').hidden = !list.length;
       $('no-theme').hidden = list.length > 0;
-      $('themes-link').textContent = list.length ? 'Gérer les thèmes' : 'Importer un thème';
       updateCount();
     };
     teardown = store.watchThemes(fill);
@@ -388,6 +387,7 @@ export async function startApp(store, { demo = false } = {}) {
     showScreen('screen-themes');
     document.title = 'Quiz · Thèmes';
     resetImport();
+    renderAdmin();
     teardown = store.watchThemes((list) => {
       themes = list;
       $('theme-empty').hidden = list.length > 0;
@@ -398,8 +398,8 @@ export async function startApp(store, { demo = false } = {}) {
         ]),
         el('div', { class: 'theme-actions' }, [
           el('button', { type: 'button', class: 'button button-ghost button-small', text: 'Exporter', title: 'Télécharger le thème en Excel, pour le modifier puis le réimporter', onclick: () => exportTheme(theme) }),
-          el('button', { type: 'button', class: 'button button-danger button-small', text: 'Supprimer', onclick: () => removeTheme(theme) }),
-        ]),
+          store.isAdmin ? el('button', { type: 'button', class: 'button button-danger button-small', text: 'Supprimer', onclick: () => removeTheme(theme) }) : null,
+        ].filter(Boolean)),
       ])));
       renderBundled();
     });
@@ -414,8 +414,9 @@ export async function startApp(store, { demo = false } = {}) {
     $('bundled').hidden = !bundled.length;
     $('bundled-list').replaceChildren(...bundled.map((item) => {
       const existing = themes.find((t) => t.title.localeCompare(item.title, 'fr', { sensitivity: 'base' }) === 0);
-      const status = el('span', { class: 'theme-meta', text: existing ? 'Déjà importé : le réimporter remplace ses questions' : (item.description ?? '') });
-      const button = el('button', { type: 'button', class: 'button button-ghost button-small', text: existing ? 'Réimporter' : 'Importer' });
+      const replaceable = store.canReplace(existing);
+      const status = el('span', { class: 'theme-meta', text: existing ? (replaceable ? 'Déjà importé : le réimporter remplace ses questions' : 'Déjà importé, disponible dans la liste ci-dessous') : (item.description ?? '') });
+      const button = el('button', { type: 'button', class: 'button button-ghost button-small', text: existing ? 'Réimporter' : 'Importer', hidden: !replaceable });
       button.addEventListener('click', async () => {
         if (existing && !(await confirmAction('Réimporter ce thème ?', `Les questions de « ${existing.title} » seront remplacées par celles du fichier fourni.`, 'Réimporter'))) return;
         button.disabled = true;
@@ -452,6 +453,33 @@ export async function startApp(store, { demo = false } = {}) {
   }
 
   $('download-template').addEventListener('click', () => download(writeXlsx(templateSheets()), 'modele-quiz.xlsx'));
+  $('home-template').addEventListener('click', () => download(writeXlsx(templateSheets()), 'modele-quiz.xlsx'));
+
+  /** Barre d'administration (bas de la page Thèmes) : connexion Google réservée à l'administrateur. */
+  function renderAdmin(message = '') {
+    const email = store.email;
+    $('admin-status').hidden = !email;
+    $('admin-status').textContent = email
+      ? (store.isAdmin ? `Administrateur connecté (${email})` : `Connecté avec ${email}, qui n'est pas le compte administrateur`)
+      : '';
+    $('admin-login').hidden = Boolean(email);
+    $('admin-logout').hidden = !email;
+    $('delete-note').hidden = store.isAdmin;
+    $('admin-error').textContent = message;
+    $('admin-error').hidden = !message;
+  }
+  $('admin-login').addEventListener('click', async () => {
+    try {
+      await store.signInAdmin();
+      route();
+    } catch (error) {
+      const code = String(error?.code ?? '');
+      renderAdmin(code.includes('popup-closed') || code.includes('cancelled') ? '' : 'Connexion impossible. Réessayez.');
+    }
+  });
+  $('admin-logout').addEventListener('click', async () => {
+    try { await store.signOutAdmin(); } finally { route(); }
+  });
 
   function resetImport() {
     pending = null;
@@ -516,7 +544,13 @@ export async function startApp(store, { demo = false } = {}) {
     if (!pending?.questions.length) return;
     const title = $('import-title').value;
     if (!title.trim()) { $('import-error').textContent = 'Donnez un titre au thème.'; $('import-error').hidden = false; return; }
-    if (await store.themeExists(title)) {
+    const existing = await store.findTheme(title);
+    if (existing && !store.canReplace(existing)) {
+      $('import-error').textContent = `Un thème « ${existing.title} » existe déjà et a été importé par quelqu'un d'autre : choisissez un autre titre.`;
+      $('import-error').hidden = false;
+      return;
+    }
+    if (existing) {
       const ok = await confirmAction('Remplacer ce thème ?', `Un thème « ${title.trim()} » existe déjà : ses questions seront remplacées par celles du fichier.`, 'Remplacer');
       if (!ok) return;
     }
@@ -1043,14 +1077,16 @@ export async function startApp(store, { demo = false } = {}) {
       renderAnswerState();
     }
 
+    // Le joueur peut changer d'avis tant que la question est ouverte ; recliquer sa réponse ne change rien.
     async function choose(n) {
-      if (myChoice !== null || meta()?.status !== STATUS.question) return;
+      if (n === myChoice || meta()?.status !== STATUS.question) return;
+      const previous = myChoice;
       myChoice = n;
       renderAnswerState();
       if (navigator.vibrate) try { navigator.vibrate(40); } catch { /* sans vibration */ }
       const ok = await store.answer(code, meta().current, n);
       if (!ok) {
-        myChoice = null;
+        myChoice = previous;
         renderAnswerState();
         $('pq-status').textContent = remainingSeconds(meta(), store.serverNow()) > 0 ? 'Réponse refusée : réessayez.' : 'Trop tard, le temps est écoulé !';
       }
@@ -1062,10 +1098,12 @@ export async function startApp(store, { demo = false } = {}) {
       const open = meta()?.status === STATUS.question && remainingSeconds(meta(), store.serverNow()) > 0;
       list.classList.toggle('is-locked', answered);
       [...list.querySelectorAll('.answer')].forEach((node, n) => {
-        node.disabled = answered || !open;
+        node.disabled = !open;
         node.classList.toggle('is-chosen', answered && n === myChoice);
       });
-      $('pq-status').textContent = answered ? 'Réponse envoyée ! Attends les autres…' : (open ? '' : 'Temps écoulé !');
+      $('pq-status').textContent = answered
+        ? (open ? 'Réponse envoyée ! Tu peux encore changer d\'avis tant que tout le monde n\'a pas répondu.' : 'Réponse envoyée ! Attends les autres…')
+        : (open ? '' : 'Temps écoulé !');
     }
 
     function tickBar() {

@@ -42,7 +42,8 @@ function denied(path) {
 }
 
 /**
- * Serveur en mémoire : `client(uid)` renvoie une connexion avec l'interface de firebase-db.js.
+ * Serveur en mémoire : `client(uid, token)` renvoie une connexion avec l'interface de firebase-db.js ;
+ * `token` (facultatif) simule un compte Google : { email, email_verified }.
  * `rules` (facultatif, pour les tests) : { canRead(tree, path, auth, now), checkWrite(tree, changes, auth, now) }.
  */
 export function createMemoryServer({ now = () => Date.now(), persist = null, rules = null } = {}) {
@@ -50,6 +51,9 @@ export function createMemoryServer({ now = () => Date.now(), persist = null, rul
   const listeners = new Set();
   const reads = [];
   let connectionSeq = 0;
+  // Jetons d'identité par uid (e-mail d'un compte Google, pour les tests des droits d'administration).
+  const tokens = new Map();
+  const authOf = (uid) => (uid ? { uid, token: tokens.get(uid) ?? {} } : null);
 
   function read(path) {
     let node = data;
@@ -82,7 +86,7 @@ export function createMemoryServer({ now = () => Date.now(), persist = null, rul
     const stamp = now();
     const stamped = Object.fromEntries(Object.entries(changes).map(([p, v]) => [p, resolveTimestamps(v, stamp)]));
     if (rules) {
-      const errors = rules.checkWrite(data, stamped, uid ? { uid } : null, stamp);
+      const errors = rules.checkWrite(data, stamped, authOf(uid), stamp);
       if (errors.length) throw denied(errors.join(', '));
     }
     for (const [path, value] of Object.entries(stamped)) write(path, value);
@@ -91,7 +95,7 @@ export function createMemoryServer({ now = () => Date.now(), persist = null, rul
 
   function allowedRead(uid, path) {
     reads.push({ uid, path: split(path).join('/') });
-    return !rules || rules.canRead(data, path, uid ? { uid } : null, now());
+    return !rules || rules.canRead(data, path, authOf(uid), now());
   }
 
   function listen(uid, path, callback) {
@@ -99,7 +103,7 @@ export function createMemoryServer({ now = () => Date.now(), persist = null, rul
     const listener = {
       last: undefined,
       fire() {
-        if (rules && !rules.canRead(data, path, uid ? { uid } : null, now())) {
+        if (rules && !rules.canRead(data, path, authOf(uid), now())) {
           // Comme Firebase : l'écoute est annulée quand la lecture n'est plus permise.
           listeners.delete(listener);
           callback(null);
@@ -121,11 +125,16 @@ export function createMemoryServer({ now = () => Date.now(), persist = null, rul
     for (const listener of [...listeners]) listener.fire();
   }
 
-  function client(uid) {
+  function client(uid, token = null) {
+    if (token) tokens.set(uid, token);
     const connections = [];
     return {
       TIMESTAMP,
       get uid() { return uid; },
+      get email() { const t = tokens.get(uid); return t?.email_verified ? t.email : null; },
+      /** Démo : simule la connexion Google de l'administrateur avec l'adresse donnée. */
+      async signInAdmin(email) { tokens.set(uid, { email, email_verified: true }); },
+      async signOutAdmin() { tokens.delete(uid); },
       async start() { return uid; },
       serverNow: now,
       onValue: (path, callback) => listen(uid, path, callback),

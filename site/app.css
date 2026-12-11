@@ -657,6 +657,9 @@ button.player-pill:hover { border-color: var(--bad); }
   border-radius: 0 0 8px 8px; background: var(--yellow); color: var(--on-bright); font-size: 0.7rem; font-weight: 900; text-transform: uppercase; letter-spacing: 0.04em;
 }
 .answers.is-locked .answer:not(.is-chosen) { opacity: 0.35; filter: grayscale(0.7); box-shadow: none; }
+/* Changement d'avis possible : les autres réponses restent cliquables et se raniment au survol. */
+.answers.is-locked .answer:not(.is-chosen):not(:disabled):hover,
+.answers.is-locked .answer:not(.is-chosen):not(:disabled):focus-visible { opacity: 0.85; filter: none; }
 
 /* Catégorie de la question : étiquette collée au-dessus de la question. */
 .category-chip {
@@ -667,3 +670,20 @@ button.player-pill:hover { border-color: var(--bad); }
 }
 .question-text { padding-top: 26px; }
 .import-categories { display: block; margin-top: 4px; font-weight: 600; color: var(--muted); }
+
+/* Import de thèmes : encart de l'accueil, note sur les thèmes publics, barre d'administration. */
+.import-callout {
+  margin-top: 16px; display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 16px 24px; flex-wrap: wrap;
+  background: var(--cyan); color: var(--on-bright); transform: rotate(0.3deg);
+}
+.import-callout .muted { color: var(--on-bright); opacity: 0.85; }
+.import-callout-text { flex: 1 1 320px; }
+.import-callout-text h2 { margin: 0 0 4px; }
+.import-callout-text p { margin: 0; }
+.import-callout-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.import-callout .button-ghost { background: var(--paper); color: var(--text); }
+.share-note { margin: 14px 0; background: var(--yellow); color: var(--on-bright); font-weight: 500; line-height: 1.45; }
+.delete-note { margin: 14px 0 0; }
+.delete-note a { color: inherit; text-decoration-color: var(--quiz); text-decoration-thickness: 2px; }
+.admin-bar { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; justify-content: flex-end; margin: 18px 2px 0; color: var(--muted, inherit); }
+.admin-bar .is-error { color: var(--error); }

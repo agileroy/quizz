@@ -1,12 +1,12 @@
 // Actions du quiz sur la base partagée (Firebase en production, mémoire pour les tests et la démo).
 // Les règles de la branche quizz (database.rules.json du dépôt roti, copie dans tests/) appliquent les mêmes
 // contraintes côté base : seul l'animateur fait avancer la partie et compte les points ; chaque joueur ne
-// répond qu'une fois, pendant le compte à rebours, et ne voit la bonne réponse qu'à la révélation.
+// répond pendant le compte à rebours (il peut changer d'avis tant que la question est ouverte), et ne voit la bonne réponse qu'à la révélation.
 
 import {
-  GAME_TTL_MS, STATUS, LIMITS, AVATARS, MODES, DEFAULT_LIVES, MIN_LIVES, MAX_LIVES, BATTLE_QUESTIONS,
+  GAME_TTL_MS, GRACE_MS, STATUS, LIMITS, AVATARS, MODES, DEFAULT_LIVES, MIN_LIVES, MAX_LIVES, BATTLE_QUESTIONS,
   generateCode, isValidThemeId, themeId, pickQuestions, pickBattleQuestions, pairPlayers, resolveBattle,
-  pseudoKey, cleanText, validatePseudo, scoreQuestion, categoriesOf,
+  pseudoKey, cleanText, validatePseudo, scoreQuestion, categoriesOf, ADMIN_EMAIL,
 } from './quizz-core.js?v=__VERSION__';
 
 export const ROOT = 'quizz';
@@ -72,8 +72,22 @@ export function createQuizzStore(db, { random = cryptoRandom } = {}) {
       return { id, ...theme.meta, questions: asList(theme.questions).map(questionFromDb) };
     },
 
-    themeExists(title) {
-      return db.get(`${themePath(themeId(title))}/meta`).then((meta) => Boolean(meta), () => false);
+    /** En-tête du thème portant ce titre, ou null s'il n'existe pas. */
+    findTheme(title) {
+      return db.get(`${themePath(themeId(title))}/meta`).then((meta) => meta ?? null, () => null);
+    },
+
+    // ------------------------------------------------------------ Administration
+
+    /** Vrai si la connexion est celle du compte Google de l'administrateur. */
+    get isAdmin() { return Boolean(db.email) && db.email === ADMIN_EMAIL; },
+    get email() { return db.email ?? null; },
+    signInAdmin() { return db.signInAdmin(ADMIN_EMAIL); },
+    signOutAdmin() { return db.signOutAdmin(); },
+
+    /** Un thème peut être remplacé par son auteur (même navigateur) ou par l'administrateur. */
+    canReplace(meta) {
+      return !meta || this.isAdmin || meta.owner === db.uid;
     },
 
     /** Crée ou remplace le thème du même titre. Renvoie son identifiant. */
@@ -85,10 +99,14 @@ export function createQuizzStore(db, { random = cryptoRandom } = {}) {
       if (!questions?.length) throw new Error('Le thème doit contenir au moins une question.');
       if (questions.length > LIMITS.questions) throw new Error(`${LIMITS.questions} questions au plus par thème.`);
       const id = themeId(cleanTitle);
+      const existing = await db.get(`${themePath(id)}/meta`).catch(() => null);
+      if (!this.canReplace(existing)) {
+        throw new Error(`Un thème « ${existing.title} » existe déjà et a été importé par quelqu'un d'autre : choisissez un autre titre.`);
+      }
       const value = {
         meta: {
           title: cleanTitle, description: cleanDescription, count: questions.length,
-          categories: categoriesOf(questions).length, updatedAt: db.TIMESTAMP,
+          categories: categoriesOf(questions).length, updatedAt: db.TIMESTAMP, owner: db.uid,
         },
         questions: questions.map((item) => {
           const out = { q: item.q, a: item.a, c: item.c, t: item.t };
@@ -101,8 +119,9 @@ export function createQuizzStore(db, { random = cryptoRandom } = {}) {
       return id;
     },
 
+    /** Suppression réservée à l'administrateur (les règles de la base la refusent aux autres). */
     deleteTheme(id) {
-      if (!isValidThemeId(id)) return Promise.resolve(false);
+      if (!isValidThemeId(id) || !this.isAdmin) return Promise.resolve(false);
       return db.remove(themePath(id)).then(() => true, () => false);
     },
 
@@ -314,10 +333,23 @@ export function createQuizzStore(db, { random = cryptoRandom } = {}) {
       return null;
     },
 
-    /** Répond à la question `index` (une seule fois) ; false si refusé (temps écoulé, déjà répondu). */
+    /**
+     * Répond à la question `index`, ou change de réponse tant qu'elle est ouverte : l'heure retenue pour les points
+     * est celle de la dernière réponse. Le même choix n'est pas réécrit (son heure reste). False si refusé.
+     */
     answer(code, index, choice) {
       if (!Number.isInteger(choice) || choice < 0 || choice > 3) return Promise.resolve(false);
-      return db.set(`${gamePath(code)}/answers/${index}/${db.uid}`, { choice, at: db.TIMESTAMP }).then(() => true, () => false);
+      const path = `${gamePath(code)}/answers/${index}/${db.uid}`;
+      return Promise.all([
+        db.get(`${gamePath(code)}/meta`).catch(() => null),
+        db.get(`${path}/choice`).catch(() => null),
+      ]).then(([meta, previous]) => {
+        const open = meta?.status === STATUS.question && String(meta.current) === String(index)
+          && db.serverNow() <= meta.startedAt + meta.duration * 1000 + GRACE_MS;
+        if (!open) return false;
+        if (previous === choice) return true;
+        return db.set(path, { choice, at: db.TIMESTAMP }).then(() => true, () => false);
+      });
     },
 
     /** Quitte la partie : retire le joueur, libère son pseudo. */

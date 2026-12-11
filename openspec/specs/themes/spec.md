@@ -14,7 +14,7 @@ Une question SHALL comporter un texte (300 caractères au plus), exactement 4 r�
 - **THEN** l'import signale « Ligne 4 : deux réponses sont identiques. » et ignore cette ligne
 
 ### Requirement: Import d'un thème
-La page « Thèmes » SHALL accepter un fichier Excel (.xlsx), CSV ou JSON. La ligne des titres de colonnes (Question, Réponse A à D, Bonne réponse, Temps (s), Explication) SHALL être reconnue sans tenir compte des majuscules ni des accents. La bonne réponse SHALL accepter A à D, 1 à 4 ou le texte exact de la réponse. Avant d'enregistrer, l'animateur SHALL voir le nombre de questions prêtes et la liste des lignes ignorées avec leur raison, et choisir le titre (proposé à partir du nom du fichier) et une description facultative. Un import qui porte le titre d'un thème existant (sans tenir compte des majuscules, des accents ni des espaces) SHALL le remplacer, après confirmation.
+La page « Thèmes » SHALL accepter un fichier Excel (.xlsx), CSV ou JSON. La ligne des titres de colonnes (Question, Réponse A à D, Bonne réponse, Temps (s), Explication) SHALL être reconnue sans tenir compte des majuscules ni des accents. La bonne réponse SHALL accepter A à D, 1 à 4 ou le texte exact de la réponse. Avant d'enregistrer, l'animateur SHALL voir le nombre de questions prêtes et la liste des lignes ignorées avec leur raison, et choisir le titre (proposé à partir du nom du fichier) et une description facultative. Un import qui porte le titre d'un thème existant (sans tenir compte des majuscules, des accents ni des espaces) SHALL le remplacer, après confirmation, s'il vient de l'auteur du thème (même connexion) ou de l'administrateur ; sinon il MUST être refusé avec l'invitation à choisir un autre titre. La page SHALL rappeler que les thèmes sont publics et doivent être cohérents et partageables avec le grand public.
 
 #### Scenario: Remplacement
 - **GIVEN** un thème « Culture générale 2026 »
@@ -25,4 +25,4 @@ La page « Thèmes » SHALL accepter un fichier Excel (.xlsx), CSV ou JSON. La l
 La page « Thèmes » SHALL proposer un modèle Excel vide (onglet « Questions » avec les titres de colonnes et une liste déroulante A à D pour la bonne réponse, onglet « Mode d'emploi »). Chaque thème SHALL s'exporter dans ce même format, réimportable à l'identique.
 
 ### Requirement: Suppression
-Un thème SHALL se supprimer après confirmation ; les parties déjà créées à partir de ce thème MUST NOT être touchées.
+Seul l'administrateur (compte Google à l'adresse vérifiée vinchou59@gmail.com) SHALL pouvoir supprimer un thème, après confirmation, et la base MUST refuser la suppression à tout autre compte ; les autres animateurs SHALL voir l'invitation à contacter l'administrateur. L'accueil SHALL proposer, dans un encart séparé, d'importer un thème et de télécharger le modèle ; les parties déjà créées à partir de ce thème MUST NOT être touchées.

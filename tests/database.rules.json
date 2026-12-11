@@ -246,10 +246,13 @@
       "themes": {
         ".read": "auth != null",
         "$themeId": {
-          ".write": "auth != null",
+          ".write": "auth != null && ((auth.token.email === 'vinchou59@gmail.com' && auth.token.email_verified === true) || (newData.exists() && (!data.exists() || data.child('meta/owner').val() === auth.uid)))",
           ".validate": "$themeId.matches(/^[a-z0-9-]{1,60}$/) && newData.hasChildren(['meta', 'questions'])",
           "meta": {
-            ".validate": "newData.hasChildren(['title', 'count', 'updatedAt'])",
+            ".validate": "newData.hasChildren(['title', 'count', 'updatedAt', 'owner'])",
+            "owner": {
+              ".validate": "newData.isString() && newData.val() === auth.uid"
+            },
             "title": {
               ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 80"
             },
@@ -462,7 +465,7 @@
             "$i": {
               "$uid": {
                 ".read": "auth != null && auth.uid === $uid",
-                ".write": "auth != null && auth.uid === $uid && !data.exists() && root.child('quizz/games/' + $code + '/players/' + $uid + '/pseudo').exists() && root.child('quizz/games/' + $code + '/meta/status').val() === 'question' && root.child('quizz/games/' + $code + '/meta/current').val() === $i && now <= root.child('quizz/games/' + $code + '/meta/startedAt').val() + root.child('quizz/games/' + $code + '/meta/duration').val() * 1000 + 2000",
+                ".write": "auth != null && auth.uid === $uid && newData.exists() && (!data.exists() || data.child('choice').val() !== newData.child('choice').val()) && root.child('quizz/games/' + $code + '/players/' + $uid + '/pseudo').exists() && root.child('quizz/games/' + $code + '/meta/status').val() === 'question' && root.child('quizz/games/' + $code + '/meta/current').val() === $i && now <= root.child('quizz/games/' + $code + '/meta/startedAt').val() + root.child('quizz/games/' + $code + '/meta/duration').val() * 1000 + 2000",
                 ".validate": "newData.hasChildren(['choice', 'at'])",
                 "choice": {
                   ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3 && newData.val() % 1 === 0"

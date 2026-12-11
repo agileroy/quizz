@@ -8,6 +8,9 @@ export const MIN_TIME = 5;
 export const MAX_TIME = 120;
 export const DEFAULT_COUNT = 10;
 export const MAX_POINTS = 1000;
+// Administrateur : seul compte autorisé à supprimer les thèmes (vérifié aussi par les règles de la base).
+export const ADMIN_EMAIL = 'vinchou59@gmail.com';
+export const ADMIN_CONTACT_URL = 'https://www.linkedin.com/in/leroy-vincent/';
 export const GRACE_MS = 2000; // délai accordé au réseau après la fin du compte à rebours
 export const LIMITS = {
   title: 80, description: 200, question: 300, answer: 150, explanation: 500, pseudo: 24, questions: 500, category: 40,

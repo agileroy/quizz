@@ -6,7 +6,7 @@ Quiz à choix multiples façon Kahoot pour lancer une rétro, sans publicité : 
 
 ## Fonctionnement
 
-- **Thèmes** : un thème est une liste de questions à 4 réponses, dont une seule est juste. On les importe depuis un fichier Excel (modèle vide à télécharger depuis la page « Thèmes »), CSV ou JSON ; un import qui porte le titre d'un thème existant le remplace. Les thèmes sont partagés entre animateurs, s'exportent en Excel pour être modifiés puis réimportés, et se suppriment. Les **thèmes fournis** avec l'outil (dossier [`site/themes/`](site/themes/), listés dans `site/themes/index.json` : fichier, titre, description) s'importent en un clic depuis la page « Thèmes » ; premier thème : `culture-generale-2026.xlsx` (44 questions sur 2026 en 6 catégories : sport (dont JO d'hiver), musique, cinéma, politique et monde, sciences et espace, culture et loisirs). Pour en ajouter un : déposer le fichier Excel dans ce dossier et l'ajouter à `index.json`.
+- **Thèmes** : un thème est une liste de questions à 4 réponses, dont une seule est juste. On les importe depuis un fichier Excel (modèle vide à télécharger depuis la page « Thèmes »), CSV ou JSON ; un import qui porte le titre d'un thème existant le remplace, s'il vient de son auteur (même navigateur) ou de l'administrateur. Les thèmes sont publics : partagés entre tous les animateurs, ils doivent rester cohérents et partageables avec le grand public (note sur la page « Thèmes »). Ils s'exportent en Excel pour être modifiés puis réimportés. **Seul l'administrateur supprime un thème** : connexion Google depuis le bas de la page « Thèmes », réservée au compte `vinchou59@gmail.com` (adresse vérifiée), contrôlée aussi par les règles de la base ; les autres sont invités à le contacter. L'accueil a un encart dédié pour importer un thème et télécharger le modèle. Les **thèmes fournis** avec l'outil (dossier [`site/themes/`](site/themes/), listés dans `site/themes/index.json` : fichier, titre, description) s'importent en un clic depuis la page « Thèmes » ; premier thème : `culture-generale-2026.xlsx` (44 questions sur 2026 en 6 catégories : sport (dont JO d'hiver), musique, cinéma, politique et monde, sciences et espace, culture et loisirs). Pour en ajouter un : déposer le fichier Excel dans ce dossier et l'ajouter à `index.json`.
 - **Une partie** : l'animateur choisit un thème et un nombre de questions (10 par défaut), tirées au hasard à tour de rôle dans chaque catégorie du thème (pas 8 questions de sport sur 10) ; les réponses sont mélangées à chaque partie. Il projette le code de 4 lettres, l'adresse (copiable) et le QR code (agrandissable d'un clic).
 - **Joueurs** : un pseudo (unique dans la partie, mémorisé dans le navigateur) et un avatar, sans compte. Chacun voit la question et les 4 réponses sur son écran, ce qui convient aux rétros à distance où l'écran partagé peut avoir du retard. Un retardataire peut rejoindre en cours de partie ; l'animateur peut retirer un joueur d'un clic.
 - **Déroulé** : l'animateur lance chaque question ; un compte à rebours (20 s par défaut, réglable par question de 5 à 120 s) tourne sur tous les écrans. La bonne réponse est révélée à la fin du temps, ou dès que tous les joueurs connectés ont répondu (« Révéler maintenant » pour abréger) : répartition des réponses, explication facultative, verdict et points de chacun sur son écran. Puis le classement animé, et à la fin le podium.
@@ -55,7 +55,7 @@ quizz/games/{code}/secret/{i}                { c, x? }                 animateur
 quizz/games/{code}/reveals/{i}               { c, x?, counts: [4] }    écrit à la révélation
 quizz/games/{code}/players/{uid}             { pseudo, avatar, joinedAt, connections }
 quizz/games/{code}/pseudos/{clé}             uid                       pseudo unique dans la partie
-quizz/games/{code}/answers/{i}/{uid}         { choice, at }            une fois, pendant le compte à rebours
+quizz/games/{code}/answers/{i}/{uid}         { choice, at }            modifiable pendant le compte à rebours
 quizz/games/{code}/scores/{uid}              { total, last, correct, answered, streak }   écrit par l'animateur
 quizz/games/{code}/battle/lives/{uid}        vies restantes (battle royale), écrit par l'animateur
 quizz/games/{code}/battle/duels/{i}          groupes de la question : [[uid, uid], [uid, uid, uid]]
@@ -74,7 +74,7 @@ npm test                                          # logique, Excel, règles, par
 python3 -m http.server 8765 --directory site      # puis http://localhost:8765/?demo
 ```
 
-Les tests de `tests/quizz-store.test.mjs` jouent des parties à plusieurs joueurs sur une base en mémoire soumise à `tests/database.rules.json`, évalué par un petit simulateur de règles (`tests/rules-sim.mjs`) : bonnes réponses cachées, une réponse par joueur pendant le temps imparti, joueur malveillant, purge.
+Les tests de `tests/quizz-store.test.mjs` jouent des parties à plusieurs joueurs sur une base en mémoire soumise à `tests/database.rules.json`, évalué par un petit simulateur de règles (`tests/rules-sim.mjs`) : bonnes réponses cachées, une réponse par joueur, modifiable pendant le temps imparti, joueur malveillant, purge.
 
 Chaque push sur `main` lance les tests puis publie `site/` sur GitHub Pages ; un test en échec bloque la publication.
 
