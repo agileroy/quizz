@@ -706,3 +706,4 @@ button.player-pill:hover { border-color: var(--bad); }
 .home-intro-text { display: flex; flex-direction: column; gap: 8px; }
 @media (max-width: 820px) { .home-intro.has-video { grid-template-columns: minmax(0, 1fr); } }
 .home-intro .hero-video video { border: 2px solid var(--line); box-shadow: 4px 4px 0 var(--drop); }
+@media (max-width: 820px) { .home-grid #join-form { order: -1; } }
