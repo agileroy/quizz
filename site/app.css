@@ -687,3 +687,12 @@ button.player-pill:hover { border-color: var(--bad); }
 .delete-note a { color: inherit; text-decoration-color: var(--quiz); text-decoration-thickness: 2px; }
 .admin-bar { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; justify-content: flex-end; margin: 18px 2px 0; color: var(--muted, inherit); }
 .admin-bar .is-error { color: var(--error); }
+
+/* Lien vers la boîte à outils, dans l'en-tête de chaque outil */
+.toolbox-link {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  padding: 6px 10px; border: 1px solid transparent; border-radius: 999px;
+  color: inherit; font-size: 14px; font-weight: 600; text-decoration: none; opacity: .8;
+}
+.toolbox-link:hover, .toolbox-link:focus-visible { opacity: 1; border-color: currentColor; }
+@media (max-width: 560px) { .toolbox-link span { display: none; } .toolbox-link { padding: 8px; } }
