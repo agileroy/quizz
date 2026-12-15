@@ -30,6 +30,10 @@ La bonne réponse accepte aussi 1 à 4, ou le texte exact de la réponse. Les li
 
 Le VPN de l'entreprise (proxy Zscaler) bloque GitHub Pages et Firebase : jouer hors VPN, ou depuis son téléphone via le QR code.
 
+## Tuto vidéo
+
+Un tuto vidéo de 1 min 15, avec sous-titres, est intégré à l'accueil (`site/video/`) : créer une partie, rejoindre, répondre, classement, mode battle royale, thèmes.
+
 ## Architecture
 
 Site statique (HTML/CSS/JavaScript, sans build) publié sur GitHub Pages, polices système, ni CDN ni traceur. Style « pop » (bande dessinée : fond crème à pois, contours noirs épais, ombres décalées, autocollants A à D), en clair et en sombre (bouton dans l'en-tête, réglage du système par défaut). Seul service tiers : Firebase Realtime Database (connexion anonyme), branche `quizz` du projet Firebase `roti-vleroy`, **partagé avec le [ROTI](https://github.com/agileroy/roti) et la [Météo du sprint](https://github.com/agileroy/meteo-sprint)**, joués dans les mêmes rétros.

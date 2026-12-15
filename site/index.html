@@ -59,9 +59,17 @@
 
     <!-- Accueil -->
     <section class="screen" id="screen-home" hidden>
-      <div class="home-intro">
-        <h1>Un quiz pour lancer la rétro</h1>
-        <p class="muted">L'animateur projette les questions, chacun répond depuis son ordinateur ou son téléphone. Plus on répond vite et juste, plus on marque de points.</p>
+      <div class="home-intro has-video">
+        <div class="home-intro-text">
+          <h1>Un quiz pour lancer la rétro</h1>
+          <p class="muted">L'animateur projette les questions, chacun répond depuis son ordinateur ou son téléphone. Plus on répond vite et juste, plus on marque de points.</p>
+        </div>
+        <figure class="hero-video">
+          <video controls playsinline preload="metadata" poster="video/tuto.jpg" aria-label="Tuto vidéo du Quiz">
+            <source src="video/tuto.mp4" type="video/mp4">
+            <track kind="captions" src="video/tuto.vtt" srclang="fr" label="Français" default>
+          </video>
+        </figure>
       </div>
       <p class="notice is-error" id="home-error" role="alert" hidden></p>
       <div class="home-grid">
