@@ -192,15 +192,26 @@ test('un spectateur sans pseudo ne peut pas répondre ; l\'animateur peut retire
   assert.equal(await alice.store.answer(code, '0', 1), false);
 });
 
-test('purge : une partie de plus de 24 heures est supprimée par le prochain animateur', async () => {
+test('purge : l\'animateur supprime à la partie suivante ses parties de plus de 24 heures', async () => {
   const { server, make, tick } = setup();
-  const { code } = await ready(make);
-  tick(GAME_TTL_MS + 1000);
+  const { host, code } = await ready(make);
   const other = make('other');
-  const id = await other.store.saveTheme({ title: 'Autre', questions: QUESTIONS });
-  await other.store.createGame(id, 2);
+  const otherTheme = await other.store.saveTheme({ title: 'Autre', questions: QUESTIONS });
+  const foreign = await other.store.createGame(otherTheme, 2);
+  tick(GAME_TTL_MS + 1000);
+  const id = await host.store.saveTheme({ title: 'Encore', questions: QUESTIONS });
+  await host.store.createGame(id, 2);
   assert.equal(server.read(game(code)), null);
   assert.equal(server.read(`${ROOT}/expiry/${code}`), null);
+  assert.ok(server.read(game(foreign)), 'la partie d\'un autre animateur n\'est pas touchée par ce ménage');
+});
+
+test('la liste des codes réservés n\'est lisible par personne ; une réservation se lit par son code', async () => {
+  const { make } = setup();
+  const { code } = await ready(make);
+  const other = make('other');
+  await assert.rejects(() => other.db.get(`${ROOT}/expiry`));
+  assert.equal(typeof await other.db.get(`${ROOT}/expiry/${code}/createdAt`), 'number');
 });
 
 test('suppression d\'une partie par son animateur', async () => {

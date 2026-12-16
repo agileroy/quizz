@@ -13,7 +13,7 @@ Quiz à choix multiples façon Kahoot pour lancer une rétro, sans publicité : 
 - **Battle royale** (mode au choix, avec le thème, à la création) : chaque joueur a de 1 à 5 vies (3 par défaut). À chaque question, les survivants sont apairés au hasard (un trio si leur nombre est impair, en évitant l'adversaire précédent). Une mauvaise réponse ou une absence de réponse coûte un cœur ; si plusieurs ont juste, le plus lent perd un cœur (égalité parfaite : personne). On joue jusqu'au dernier survivant (le thème repasse s'il est épuisé). Si tous les survivants tombent sur la même question, ils jouent une question subsidiaire : le plus rapide à répondre juste gagne, sinon ex æquo. Les éliminés et les retardataires (arrivés après la première question) répondent pour le plaisir, sans effet. L'animateur voit les duels (qui a répondu, puis qui perd un cœur et pourquoi), la liste des survivants à la place du classement, et le podium ; chaque joueur voit son adversaire et le résultat de son duel.
 - **Points** : de 1 000 (réponse immédiate) à 500 (au dernier moment) pour une bonne réponse, 0 sinon. Une seule réponse par question, non modifiable.
 - **Sons** (écran de l'animateur) : tic-tac des 5 dernières secondes, révélation, arrivée d'un joueur, fanfare finale, synthétisés dans le navigateur (aucun fichier audio) ; musique d'attente facultative, désactivée par défaut. Les deux se coupent depuis l'en-tête.
-- **Purge** : les parties sont supprimées automatiquement après 24 heures.
+- **Purge** : les parties sont supprimées après 24 heures, par le navigateur qui les a lancées, à sa partie suivante (n'importe qui peut supprimer une partie expirée).
 - **Mode démo** : avec `?demo` dans l'adresse, l'outil fonctionne sans Firebase, entre les onglets d'un même navigateur (un onglet animateur, d'autres onglets joueurs). Les règles de sécurité n'y sont pas appliquées.
 
 ### Format des fichiers de questions
@@ -52,7 +52,7 @@ Données de la branche `quizz` :
 ```
 quizz/themes/{id}/meta                       { title, description, count, updatedAt }
 quizz/themes/{id}/questions/{i}              { q, a: [4], c: 0-3, t, x? }
-quizz/expiry/{code}                          { createdAt, hostUid }   réservation du code, purge à 24 h
+quizz/expiry/{code}                          { createdAt, hostUid }   réservation du code, purge à 24 h (lisible par son code seulement, la liste ne l'est pas)
 quizz/games/{code}/meta                      { hostUid, createdAt, themeId, title, total, status, current, startedAt, duration, mode, lives? }
 quizz/games/{code}/questions/{i}             { q, a: [4], t }          sans la bonne réponse
 quizz/games/{code}/secret/{i}                { c, x? }                 animateur seul
