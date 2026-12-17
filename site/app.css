@@ -698,12 +698,13 @@ button.player-pill:hover { border-color: var(--bad); }
 @media (max-width: 560px) { .toolbox-link span { display: none; } .toolbox-link { padding: 8px; } }
 
 /* Tuto vidéo de l'accueil : visible d'emblée, sans prendre toute la largeur */
-.hero-video { margin: 0; width: 100%; max-width: 560px; justify-self: end; }
-.hero-video video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #10131f; border-radius: 16px;
-  border: 1px solid color-mix(in srgb, currentColor 18%, transparent); box-shadow: 0 28px 48px -30px rgb(0 0 0 / .6); }
+/* Coins arrondis : le cadre porte bordure et ombre, la vidéo est découpée par clip-path (Safari n'arrondit pas le fond ni les commandes d'une vidéo). */
+.hero-video { margin: 0; width: 100%; max-width: 560px; justify-self: end; border-radius: 16px; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); box-shadow: 0 28px 48px -30px rgb(0 0 0 / .6); background: #10131f; }
+.hero-video video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: transparent; border-radius: calc(16px - 1px); clip-path: inset(0 round calc(16px - 1px)); }
 @media (max-width: 820px) { .hero-video { justify-self: stretch; max-width: 620px; } }
 .home-intro.has-video { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: center; max-width: none; }
 .home-intro-text { display: flex; flex-direction: column; gap: 8px; }
 @media (max-width: 820px) { .home-intro.has-video { grid-template-columns: minmax(0, 1fr); } }
-.home-intro .hero-video video { border: 2px solid var(--line); box-shadow: 4px 4px 0 var(--drop); }
+.home-intro .hero-video { border: 2px solid var(--line); box-shadow: 4px 4px 0 var(--drop); }
+.home-intro .hero-video video { border-radius: calc(16px - 2px); clip-path: inset(0 round calc(16px - 2px)); }
 @media (max-width: 820px) { .home-grid #join-form { order: -1; } }
