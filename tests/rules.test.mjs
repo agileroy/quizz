@@ -9,9 +9,9 @@ const text = await readFile(new URL('./database.rules.json', import.meta.url), '
 const rules = JSON.parse(text).rules;
 const branch = rules[ROOT];
 
-test('copie du fichier du projet roti-vleroy : branches roti, meteo et quizz, racine fermée', () => {
+test('copie du fichier du projet roti-vleroy : branches roti, meteo, quizz et confiance, racine fermée', () => {
   assert.equal(text, `${JSON.stringify(JSON.parse(text), null, 2)}\n`);
-  assert.deepEqual(Object.keys(rules).sort(), ['.read', '.write', 'meteo', 'quizz', 'roti']);
+  assert.deepEqual(Object.keys(rules).sort(), ['.read', '.write', 'confiance', 'meteo', 'quizz', 'roti']);
   assert.equal(rules['.read'], false);
   assert.equal(rules['.write'], false);
 });
