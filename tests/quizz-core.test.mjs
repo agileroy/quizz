@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseQuestionRows, parseCorrect, parseCsv, jsonRows, pickQuestions, pointsFor, scoreQuestion, leaderboard,
-  themeId, pseudoKey, generateCode, isValidCode, normalizeCode, titleFromFileName, remainingSeconds, TEMPLATE_HEADERS,
+  themeId, pseudoKey, generateCode, isValidCode, normalizeCode, titleFromFileName, remainingSeconds, TEMPLATE_HEADERS, answerSeconds, formatSeconds,
 } from '../site/js/quizz-core.js';
 
 test('lecture des lignes : en-têtes repérés, temps et explication facultatifs', () => {
@@ -124,4 +124,13 @@ test('catégories : lues dans le fichier, comptées, et tirage équilibré entre
     assert.ok(sport <= 4, `au plus 4 questions de sport sur 10 (et non ${sport})`);
     assert.equal(new Set(picked.slice(0, 4).map((p) => p.k)).size, 4, 'les 4 premières questions couvrent les 4 catégories');
   }
+});
+
+test('temps de réponse en battle royale : secondes depuis le début de la question, au centième', () => {
+  assert.equal(answerSeconds({ choice: 1, at: 13_200 }, 10_000), 3.2);
+  assert.equal(formatSeconds(answerSeconds({ choice: 1, at: 13_200 }, 10_000)), '3,20 s');
+  assert.equal(formatSeconds(5.754), '5,75 s');
+  assert.equal(answerSeconds(undefined, 10_000), null);
+  assert.equal(answerSeconds({ choice: 0, at: 9_000 }, 10_000), 0);
+  assert.equal(answerSeconds({ choice: 0, at: 12_000 }, undefined), null);
 });

@@ -2,7 +2,7 @@
 // L'animateur pilote la partie : son onglet ouvre les questions, révèle les réponses et compte les points.
 
 import {
-  AVATARS, DEFAULT_COUNT, LETTERS, STATUS, MODES, DEFAULT_LIVES, battleRanking, duelMessage, TEMPLATE_HEADERS, isValidCode, normalizeCode, parseQuestionRows, parseCsv,
+  AVATARS, DEFAULT_COUNT, LETTERS, STATUS, MODES, DEFAULT_LIVES, battleRanking, duelMessage, answerSeconds, formatSeconds, TEMPLATE_HEADERS, isValidCode, normalizeCode, parseQuestionRows, parseCsv,
   jsonRows, categoriesOf, templateSheets, themeSheets, titleFromFileName, leaderboard, remainingSeconds, onlinePlayers, plural, validatePseudo,
 } from './quizz-core.js?v=__VERSION__';
 import { asList } from './quizz-store.js?v=__VERSION__';
@@ -792,6 +792,8 @@ export async function startApp(store, { demo = false } = {}) {
         tag.classList.toggle('is-loser', revealed && Boolean(r?.lost));
         tag.classList.toggle('is-winner', revealed && r && !r.lost);
         if (revealed && r) tag.append(el('span', { class: 'duel-reason', text: { won: 'gagne', tie: 'égalité', slower: 'trop lent', wrong: 'faux', none: 'sans réponse', alone: 'seul', 'sudden-won': 'gagne', 'sudden-lost': 'perd', 'sudden-tie': 'ex æquo' }[r.reason] ?? '' }));
+        const seconds = revealed ? answerSeconds(answers[uid], meta().startedAt) : null;
+        if (seconds !== null) tag.append(el('span', { class: 'duel-time', title: 'Temps de réponse', text: formatSeconds(seconds) }));
         else if (!revealed) tag.append(el('span', { class: 'duel-reason', text: answers[uid] ? 'a répondu' : '…' }));
         return n ? [el('span', { class: 'duel-vs', text: 'VS' }), tag] : [tag];
       }))));

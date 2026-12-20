@@ -533,6 +533,17 @@ export function battleRanking(players, battle) {
   return rows;
 }
 
+/** Temps de réponse en secondes (réponse `{ at }` et début de la question `startedAt`, en ms), ou null. */
+export function answerSeconds(answer, startedAt) {
+  if (!Number.isFinite(answer?.at) || !Number.isFinite(startedAt)) return null;
+  return Math.max(0, answer.at - startedAt) / 1000;
+}
+
+/** Durée lisible au centième : 3.2 → « 3,20 s ». */
+export function formatSeconds(seconds) {
+  return `${seconds.toFixed(2).replace('.', ',')} s`;
+}
+
 /** Texte du résultat d'un duel pour le joueur, à partir de la raison et des adversaires. */
 export function duelMessage(result, opponents) {
   const names = opponents.map((o) => o.pseudo);
