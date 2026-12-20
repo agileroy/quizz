@@ -18,5 +18,25 @@
     "file": "annees-80-90.xlsx",
     "title": "Années 80-90",
     "description": "48 questions nostalgiques : jouets, télé et dessins animés, jeux vidéo, musique, cinéma, vie quotidienne"
+  },
+  {
+    "file": "geographie.xlsx",
+    "title": "Géographie",
+    "description": "48 questions : capitales, France, monuments, fleuves et montagnes, drapeaux, records du monde"
+  },
+  {
+    "file": "sciences-rigolotes.xlsx",
+    "title": "Sciences rigolotes",
+    "description": "40 questions pour petits curieux : corps humain, espace, dinosaures, science à la maison, planète Terre"
+  },
+  {
+    "file": "contes-et-livres.xlsx",
+    "title": "Contes et livres",
+    "description": "48 questions : contes, fables de La Fontaine, Harry Potter, classiques jeunesse, BD, romans d'aventure"
+  },
+  {
+    "file": "histoire-de-france.xlsx",
+    "title": "Histoire de France en s'amusant",
+    "description": "48 questions : Gaulois et Romains, Moyen Âge, rois et reines, Révolution et Empire, inventions, XXe siècle"
   }
 ]
