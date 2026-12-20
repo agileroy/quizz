@@ -5,8 +5,18 @@
     "description": "L'actualité de l'année en 44 questions : sport et JO d'hiver, musique, cinéma, politique, sciences, culture"
   },
   {
-    "file": "disney.xlsx",
-    "title": "Disney",
-    "description": "48 questions pour petits et grands : grands classiques, années 90, Pixar, Disney récents, chansons, Mickey et compagnie"
+    "file": "dessins-animes.xlsx",
+    "title": "Dessins animés",
+    "description": "64 questions pour petits et grands : Disney, Pixar, DreamWorks, Ghibli, Astérix, chansons, Mickey et compagnie"
+  },
+  {
+    "file": "animaux.xlsx",
+    "title": "Animaux",
+    "description": "48 questions pour toute la famille : mammifères, oiseaux, mers et océans, petites bêtes, records, bébés et familles"
+  },
+  {
+    "file": "annees-80-90.xlsx",
+    "title": "Années 80-90",
+    "description": "48 questions nostalgiques : jouets, télé et dessins animés, jeux vidéo, musique, cinéma, vie quotidienne"
   }
 ]
