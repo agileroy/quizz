@@ -3,5 +3,10 @@
     "file": "culture-generale-2026.xlsx",
     "title": "Culture générale 2026",
     "description": "L'actualité de l'année en 44 questions : sport et JO d'hiver, musique, cinéma, politique, sciences, culture"
+  },
+  {
+    "file": "disney.xlsx",
+    "title": "Disney",
+    "description": "48 questions pour petits et grands : grands classiques, années 90, Pixar, Disney récents, chansons, Mickey et compagnie"
   }
 ]
