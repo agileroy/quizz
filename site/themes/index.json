@@ -58,5 +58,20 @@
     "file": "records-insolites.xlsx",
     "title": "Records insolites",
     "description": "40 questions : humains hors normes, animaux insolites, nature extrême, objets et constructions, exploits fous"
+  },
+  {
+    "file": "culture-geek.xlsx",
+    "title": "Culture geek et Internet",
+    "description": "30 questions pour briser la glace : Internet, jeux vidéo, origine des mots tech, informatique d'hier, science-fiction"
+  },
+  {
+    "file": "logos-et-marques.xlsx",
+    "title": "Logos et marques",
+    "description": "30 questions : logos décrits en mots, formes et couleurs, origine des noms, mascottes, histoires de marques"
+  },
+  {
+    "file": "series-cultes.xlsx",
+    "title": "Séries cultes",
+    "description": "30 questions pour toutes les générations : séries américaines et françaises, personnages cultes, séries d'hier et d'aujourd'hui"
   }
 ]
