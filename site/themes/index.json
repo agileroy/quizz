@@ -38,5 +38,25 @@
     "file": "histoire-de-france.xlsx",
     "title": "Histoire de France en s'amusant",
     "description": "48 questions : Gaulois et Romains, Moyen Âge, rois et reines, Révolution et Empire, inventions, XXe siècle"
+  },
+  {
+    "file": "noel.xlsx",
+    "title": "Spécial Noël et réveillon",
+    "description": "40 questions de saison : traditions, Noël dans le monde, chants et films, Père Noël, réveillon et gourmandises"
+  },
+  {
+    "file": "vrai-ou-faux.xlsx",
+    "title": "Vrai ou faux étonnant",
+    "description": "40 idées reçues à démêler : animaux, corps humain, sciences et nature, histoire, vie quotidienne"
+  },
+  {
+    "file": "super-heros.xlsx",
+    "title": "Super-héros et sagas",
+    "description": "40 questions : Marvel, DC Comics, Star Wars, Le Seigneur des anneaux, sagas cultes"
+  },
+  {
+    "file": "records-insolites.xlsx",
+    "title": "Records insolites",
+    "description": "40 questions : humains hors normes, animaux insolites, nature extrême, objets et constructions, exploits fous"
   }
 ]
