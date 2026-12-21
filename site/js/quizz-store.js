@@ -29,6 +29,7 @@ function questionFromDb(item) {
   const out = { q: item.q, a: asList(item.a), c: item.c, t: item.t };
   if (item.x) out.x = item.x;
   if (item.k) out.k = item.k;
+  if (item.img) out.img = item.img;
   return out;
 }
 
@@ -130,6 +131,7 @@ export function createQuizzStore(db, { random = cryptoRandom, hosted = memoryLis
           const out = { q: item.q, a: item.a, c: item.c, t: item.t };
           if (item.x) out.x = item.x;
           if (item.k) out.k = item.k;
+          if (item.img) out.img = item.img;
           return out;
         }),
       };
@@ -189,7 +191,7 @@ export function createQuizzStore(db, { random = cryptoRandom, hosted = memoryLis
             mode: battle ? MODES.battle : MODES.classic,
             ...(battle ? { lives: Math.min(MAX_LIVES, Math.max(MIN_LIVES, Math.round(lives) || DEFAULT_LIVES)) } : {}),
           },
-          questions: picked.map(({ q, a, t, k }) => (k ? { q, a, t, k } : { q, a, t })),
+          questions: picked.map(({ q, a, t, k, img }) => ({ q, a, t, ...(k ? { k } : {}), ...(img ? { img } : {}) })),
           secret: picked.map(({ c, x }) => (x ? { c, x } : { c })),
         });
         return code;

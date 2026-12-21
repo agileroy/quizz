@@ -287,3 +287,23 @@ test('battle royale : les derniers tombent ensemble, question subsidiaire puis e
   assert.deepEqual(server.read(`${game(code)}/battle/winners`), { a: true, b: true });
   assert.equal(server.read(`${game(code)}/battle/sudden`), null);
 });
+
+test('images : enregistrées avec le thème, copiées dans la partie ; la base refuse une adresse douteuse', async () => {
+  const { server, make } = setup();
+  const host = make('host');
+  const questions = QUESTIONS.map((item, i) => (i < 2 ? { ...item, img: i ? 'themes/img/drapeau-japon.svg' : 'https://exemple.org/chat.png' } : item));
+  const id = await host.store.saveTheme({ title: 'Avec images', questions });
+  const theme = await host.store.getTheme(id);
+  assert.equal(theme.questions[0].img, 'https://exemple.org/chat.png');
+  assert.equal(theme.questions[1].img, 'themes/img/drapeau-japon.svg');
+  const code = await host.store.createGame(id, 6);
+  const images = asList(server.read(`${game(code)}/questions`)).map((item) => item.img).filter(Boolean).sort();
+  assert.deepEqual(images, ['https://exemple.org/chat.png', 'themes/img/drapeau-japon.svg']);
+
+  const { db } = make('alice');
+  const bad = (img) => ({ meta: { title: 'X', count: 1, updatedAt: db.TIMESTAMP, owner: 'alice' }, questions: [{ q: 'Q', a: ['1', '2', '3', '4'], c: 0, t: 20, img }] });
+  await denied(db.set(`${ROOT}/themes/x`, bad('javascript:alert(1)')));
+  await denied(db.set(`${ROOT}/themes/x`, bad('http://exemple.org/chat.png')));
+  await denied(db.set(`${ROOT}/themes/x`, bad('themes/img/../secret.svg')));
+  await db.set(`${ROOT}/themes/x`, bad('https://exemple.org/chat.png'));
+});

@@ -298,6 +298,9 @@
               },
               "x": {
                 ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 500"
+              },
+              "img": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 500 && newData.val().matches(/^(https:\\/\\/[^\\s\"'<>]+|themes\\/img\\/[a-z0-9][a-z0-9._-]*\\.(svg|png|jpe?g|webp|gif))$/i)"
               }
             }
           },
@@ -389,6 +392,9 @@
               },
               "$other": {
                 ".validate": false
+              },
+              "img": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 500 && newData.val().matches(/^(https:\\/\\/[^\\s\"'<>]+|themes\\/img\\/[a-z0-9][a-z0-9._-]*\\.(svg|png|jpe?g|webp|gif))$/i)"
               }
             }
           },

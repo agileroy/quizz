@@ -20,11 +20,13 @@ Quiz à choix multiples façon Kahoot pour lancer une rétro, sans publicité : 
 
 Une ligne par question, avec ces colonnes (la ligne de titres est reconnue où qu'elle soit dans les 10 premières lignes) :
 
-| Question | Réponse A | Réponse B | Réponse C | Réponse D | Bonne réponse | Temps (s) | Explication | Catégorie |
-|---|---|---|---|---|---|---|---|---|
-| 300 caractères au plus | 150 au plus | | | | A, B, C ou D | facultatif, 5 à 120 | facultative, 500 au plus | facultative, 40 au plus |
+| Question | Réponse A | Réponse B | Réponse C | Réponse D | Bonne réponse | Temps (s) | Explication | Catégorie | Image |
+|---|---|---|---|---|---|---|---|---|---|
+| 300 caractères au plus | 150 au plus | | | | A, B, C ou D | facultatif, 5 à 120 | facultative, 500 au plus | facultative, 40 au plus | facultative : adresse `https://…`, ou `themes/img/…` pour les images fournies avec l'outil |
 
-La bonne réponse accepte aussi 1 à 4, ou le texte exact de la réponse. Les lignes en erreur sont listées à l'import (numéro de ligne et raison) et ignorées. En JSON : `[{ "question", "reponses": [4], "bonne": "A" ou 0, "temps", "explication" }]`.
+La bonne réponse accepte aussi 1 à 4, ou le texte exact de la réponse. Les lignes en erreur sont listées à l'import (numéro de ligne et raison) et ignorées. En JSON : `[{ "question", "reponses": [4], "bonne": "A" ou 0, "temps", "explication", "categorie", "image" }]`.
+
+L'image s'affiche sous la question, sur l'écran de l'animateur et sur celui des joueurs ; si elle ne se charge pas, la question s'affiche sans elle. Une image en ligne est chargée depuis son site par chaque écran : choisissez une image que vous avez le droit de partager, sur un site fiable. Les images des thèmes fournis sont dans `site/themes/img/`.
 
 ## Réseau d'entreprise
 

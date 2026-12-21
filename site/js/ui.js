@@ -166,6 +166,16 @@ function hasHistory(rows) {
 }
 
 /** Podium des 3 premiers : rows = [{ uid, avatar, pseudo, rank, label }] ; `me` met en avant le joueur. */
+/** Image de la question, masquée s'il n'y en a pas ou si elle ne se charge pas. */
+function showImage(img, src) {
+  if (!src) { img.hidden = true; img.removeAttribute('src'); return; }
+  if (img.getAttribute('src') !== src) {
+    img.onerror = () => { img.hidden = true; };
+    img.src = src;
+  }
+  img.hidden = false;
+}
+
 function renderPodium(list, rows, { me = null } = {}) {
   list.replaceChildren(...rows.slice(0, 3).map((row, n) => el('li', { class: `podium-step${row.uid === me ? ' is-me' : ''}`, 'data-rank': String(n + 1) }, [
     el('span', { class: 'avatar', text: row.avatar }),
@@ -682,6 +692,7 @@ export async function startApp(store, { demo = false } = {}) {
       builtFor = i;
       renderIndex();
       $('hq-text').textContent = question.q;
+      showImage($('hq-image'), question.img);
       $('hq-category').textContent = question.k ?? '';
       $('hq-category').hidden = !question.k;
       $('hq-answers').replaceChildren(...asList(question.a).map((text, n) => answerTile(text, n)));
@@ -1073,6 +1084,7 @@ export async function startApp(store, { demo = false } = {}) {
       builtFor = i;
       $('pq-index').textContent = isBattle(meta()) ? `Question ${i + 1}` : `Question ${i + 1} / ${meta().total}`;
       $('pq-text').textContent = question.q;
+      showImage($('pq-image'), question.img);
       $('pq-category').textContent = question.k ?? '';
       $('pq-category').hidden = !question.k;
       renderMyDuel();

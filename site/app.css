@@ -724,3 +724,11 @@ button.player-pill:hover { border-color: var(--bad); }
 .board.after-podium .board-row:nth-child(-n+3) .board-rank { color: var(--muted); }
 .board.after-podium .board-row:nth-child(1) .board-gain { color: var(--good); }
 .board.after-podium .board-row.is-me { background: var(--quiz-soft); }
+
+/* Image d'une question : sous l'énoncé, entière, sans déborder de l'écran. */
+.question-image {
+  display: block; max-width: min(100%, 560px); max-height: 32vh; margin: 0 auto; object-fit: contain;
+  background: #fff; border: 3px solid var(--line); border-radius: 12px; padding: 10px; box-shadow: 4px 4px 0 var(--drop);
+}
+.question-image[hidden] { display: none; }
+.question-image-player { max-height: 24vh; padding: 6px; }

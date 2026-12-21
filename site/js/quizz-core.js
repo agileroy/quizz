@@ -13,8 +13,16 @@ export const ADMIN_EMAIL = 'vinchou59@gmail.com';
 export const ADMIN_CONTACT_URL = 'https://www.linkedin.com/in/leroy-vincent/';
 export const GRACE_MS = 2000; // délai accordé au réseau après la fin du compte à rebours
 export const LIMITS = {
-  title: 80, description: 200, question: 300, answer: 150, explanation: 500, pseudo: 24, questions: 500, category: 40,
+  title: 80, description: 200, question: 300, answer: 150, explanation: 500, pseudo: 24, questions: 500, category: 40, image: 500,
 };
+
+/** Image d'une question : adresse https, ou fichier fourni avec l'outil dans themes/img/. */
+const IMAGE_PATTERN = /^(https:\/\/[^\s"'<>]+|themes\/img\/[a-z0-9][a-z0-9._-]*\.(svg|png|jpe?g|webp|gif))$/i;
+
+/** Vrai si `value` est une image acceptée pour une question. */
+export function isImageUrl(value) {
+  return typeof value === 'string' && value.length <= LIMITS.image && IMAGE_PATTERN.test(value);
+}
 export const LETTERS = ['A', 'B', 'C', 'D'];
 export const STATUS = { lobby: 'lobby', question: 'question', reveal: 'reveal', scores: 'scores', end: 'end' };
 
@@ -85,9 +93,10 @@ const HEADERS = {
   t: ['temps (s)', 'temps', 'duree', 'duree (s)', 'secondes', 'temps (secondes)'],
   x: ['explication', 'explications', 'commentaire', 'anecdote', 'info'],
   k: ['categorie', 'categories', 'rubrique', 'domaine', 'sous-theme', 'sujet'],
+  img: ['image', 'images', 'illustration', 'photo', 'image (url)', 'url image', 'lien image', 'lien de l\'image'],
 };
 
-export const TEMPLATE_HEADERS = ['Question', 'Réponse A', 'Réponse B', 'Réponse C', 'Réponse D', 'Bonne réponse', 'Temps (s)', 'Explication', 'Catégorie'];
+export const TEMPLATE_HEADERS = ['Question', 'Réponse A', 'Réponse B', 'Réponse C', 'Réponse D', 'Bonne réponse', 'Temps (s)', 'Explication', 'Catégorie', 'Image'];
 
 function headerField(cell) {
   const name = fold(cell).replace(/\s*\*$/, '');
@@ -127,7 +136,7 @@ export function parseQuestionRows(rows) {
     const found = readHeader(rows[i] ?? []);
     if (found) { columns = found; start = i + 1; break; }
   }
-  if (!columns) columns = { q: 0, a0: 1, a1: 2, a2: 3, a3: 4, c: 5, t: 6, x: 7, k: 8 };
+  if (!columns) columns = { q: 0, a0: 1, a1: 2, a2: 3, a3: 4, c: 5, t: 6, x: 7, k: 8, img: 9 };
 
   const questions = [];
   const errors = [];
@@ -162,6 +171,8 @@ export function parseQuestionRows(rows) {
     if (x.length > LIMITS.explanation) problems.push(`explication trop longue (${LIMITS.explanation} caractères au plus)`);
     const k = get('k');
     if (k.length > LIMITS.category) problems.push(`catégorie trop longue (${LIMITS.category} caractères au plus)`);
+    const img = get('img');
+    if (img && !isImageUrl(img)) problems.push('image : indiquez une adresse qui commence par https://');
     if (problems.length) {
       errors.push(`Ligne ${line} : ${problems.join(', ')}.`);
       continue;
@@ -169,6 +180,7 @@ export function parseQuestionRows(rows) {
     const question = { q, a, c, t };
     if (x) question.x = x;
     if (k) question.k = k;
+    if (img) question.img = img;
     questions.push(question);
   }
   if (!questions.length && !errors.length) errors.push('Aucune question trouvée : utilisez le modèle à télécharger.');
@@ -214,7 +226,7 @@ export function jsonRows(data) {
       item.question ?? item.q ?? '', answers[0] ?? '', answers[1] ?? '', answers[2] ?? '', answers[3] ?? '',
       typeof correct === 'number' ? LETTERS[correct] ?? '' : correct ?? '',
       item.temps ?? item.time ?? item.t ?? '', item.explication ?? item.explanation ?? item.x ?? '',
-      item.categorie ?? item.category ?? item.k ?? '',
+      item.categorie ?? item.category ?? item.k ?? '', item.image ?? item.img ?? '',
     ];
   })];
 }
@@ -231,16 +243,17 @@ const GUIDE = [
   ['Temps (s) : facultatif, le temps pour répondre, entre 5 et 120 secondes (20 par défaut).'],
   ['Explication : facultative, affichée à tous quand la bonne réponse est révélée (500 caractères au plus).'],
   ['Catégorie : facultative (Sport, Musique, Cinéma…). Les questions d\'une partie sont tirées à tour de rôle dans chaque catégorie, pour varier les sujets.'],
+  ['Image : facultative, l\'adresse d\'une image en ligne (qui commence par https://), affichée sous la question. Utilisez une image que vous avez le droit de partager.'],
   [''],
   ['Les réponses sont mélangées à chaque partie : la bonne réponse n\'est pas toujours à la même place à l\'écran.'],
   ['Le titre du thème se choisit à l\'import (proposé à partir du nom du fichier).'],
   [''],
   ['Exemple :'],
   TEMPLATE_HEADERS,
-  ['Quelle planète est surnommée « la planète rouge » ?', 'Vénus', 'Mars', 'Jupiter', 'Mercure', 'B', 15, 'Son sol est riche en oxyde de fer.', 'Sciences'],
+  ['Quelle planète est surnommée « la planète rouge » ?', 'Vénus', 'Mars', 'Jupiter', 'Mercure', 'B', 15, 'Son sol est riche en oxyde de fer.', 'Sciences', ''],
 ];
 
-const COLUMN_WIDTHS = [60, 28, 28, 28, 28, 15, 11, 60, 18];
+const COLUMN_WIDTHS = [60, 28, 28, 28, 28, 15, 11, 60, 18, 40];
 
 function questionSheet(rows) {
   return {
@@ -261,7 +274,7 @@ export function templateSheets() {
 /** Onglets d'un thème exporté (pour writeXlsx), à modifier puis réimporter. */
 export function themeSheets(questions) {
   return [
-    questionSheet(questions.map((item) => [...[item.q], ...item.a, LETTERS[item.c], item.t ?? DEFAULT_TIME, item.x ?? '', item.k ?? ''])),
+    questionSheet(questions.map((item) => [...[item.q], ...item.a, LETTERS[item.c], item.t ?? DEFAULT_TIME, item.x ?? '', item.k ?? '', item.img ?? ''])),
     { name: 'Mode d\'emploi', rows: GUIDE, widths: [110], header: false },
   ];
 }
@@ -311,7 +324,7 @@ function balancedOrder(questions, random) {
 
 /**
  * Tire `count` questions au hasard, en alternant les catégories (pas 8 questions de sport sur 10),
- * et mélange leurs réponses. Renvoie [{ q, a, t, x, k, c }] où `c` est l'indice de la bonne réponse après mélange.
+ * et mélange leurs réponses. Renvoie [{ q, a, t, x, k, img, c }] où `c` est l'indice de la bonne réponse après mélange.
  */
 export function pickQuestions(questions, count, random = Math.random) {
   const chosen = balancedOrder(questions, random).slice(0, Math.max(1, Math.min(count, questions.length)));
@@ -320,6 +333,7 @@ export function pickQuestions(questions, count, random = Math.random) {
     const out = { q: item.q, a: order.map((i) => item.a[i]), c: order.indexOf(item.c), t: item.t ?? DEFAULT_TIME };
     if (item.x) out.x = item.x;
     if (item.k) out.k = item.k;
+    if (item.img) out.img = item.img;
     return out;
   });
 }

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseQuestionRows, parseCorrect, parseCsv, jsonRows, pickQuestions, pointsFor, scoreQuestion, leaderboard,
-  themeId, pseudoKey, generateCode, isValidCode, normalizeCode, titleFromFileName, remainingSeconds, TEMPLATE_HEADERS, answerSeconds, formatSeconds,
+  themeId, pseudoKey, generateCode, isValidCode, normalizeCode, titleFromFileName, remainingSeconds, TEMPLATE_HEADERS, answerSeconds, formatSeconds, isImageUrl, themeSheets,
 } from '../site/js/quizz-core.js';
 
 test('lecture des lignes : en-têtes repérés, temps et explication facultatifs', () => {
@@ -133,4 +133,20 @@ test('temps de réponse en battle royale : secondes depuis le début de la quest
   assert.equal(answerSeconds(undefined, 10_000), null);
   assert.equal(answerSeconds({ choice: 0, at: 9_000 }, 10_000), 0);
   assert.equal(answerSeconds({ choice: 0, at: 12_000 }, undefined), null);
+});
+
+test('images : colonne « Image » lue à l\'import, vérifiée, et gardée à l\'export', () => {
+  const head = ['Question', 'Réponse A', 'Réponse B', 'Réponse C', 'Réponse D', 'Bonne réponse', 'Temps (s)', 'Explication', 'Catégorie', 'Image'];
+  const { questions, errors } = parseQuestionRows([
+    head,
+    ['Quel drapeau ?', 'Japon', 'Chine', 'Corée', 'Inde', 'A', '', '', 'Drapeaux', 'themes/img/drapeau-japon.svg'],
+    ['Quel animal ?', 'Chat', 'Chien', 'Lapin', 'Rat', 'B', '', '', '', 'https://exemple.org/chien.png'],
+    ['Sans image ?', '1', '2', '3', '4', 'C', '', '', '', ''],
+    ['Image refusée ?', '1', '2', '3', '4', 'D', '', '', '', 'http://exemple.org/x.png'],
+  ]);
+  assert.deepEqual(errors, ['Ligne 5 : image : indiquez une adresse qui commence par https://.']);
+  assert.deepEqual(questions.map((item) => item.img), ['themes/img/drapeau-japon.svg', 'https://exemple.org/chien.png', undefined]);
+  assert.equal(themeSheets(questions)[0].rows[1][9], 'themes/img/drapeau-japon.svg');
+  assert.equal(isImageUrl('javascript:alert(1)'), false);
+  assert.equal(isImageUrl('themes/img/../x.svg'), false);
 });
