@@ -165,6 +165,23 @@ function hasHistory(rows) {
   return rows.some((row) => row.before > 0);
 }
 
+/** Podium des 3 premiers : rows = [{ uid, avatar, pseudo, rank, label }] ; `me` met en avant le joueur. */
+function renderPodium(list, rows, { me = null } = {}) {
+  list.replaceChildren(...rows.slice(0, 3).map((row, n) => el('li', { class: `podium-step${row.uid === me ? ' is-me' : ''}`, 'data-rank': String(n + 1) }, [
+    el('span', { class: 'avatar', text: row.avatar }),
+    el('span', { class: 'podium-name', text: row.pseudo }),
+    el('span', { class: 'podium-score', text: row.label }),
+    el('span', { class: 'podium-block', text: String(row.rank) }),
+  ])));
+  list.hidden = !rows.length;
+}
+
+/** Libellé de podium en battle royale. */
+function battleLabel(row, ranking) {
+  if (row.winner) return ranking.filter((r) => r.winner).length > 1 ? 'Ex æquo' : 'Vainqueur';
+  return `éliminé·e à la Q${row.out + 1}`;
+}
+
 function renderBoard(list, rows, { me = null, limit = Infinity, final = false } = {}) {
   const max = Math.max(1, ...rows.map((r) => r.total));
   let shown = rows.slice(0, limit);
@@ -879,12 +896,7 @@ export async function startApp(store, { demo = false } = {}) {
         showPhase('screen-host', 'host-end');
         if (isBattle(m)) {
           const ranking = battleRanking(players(), data.battle);
-          $('he-podium').replaceChildren(...ranking.slice(0, 3).map((row, n) => el('li', { class: 'podium-step', 'data-rank': String(n + 1) }, [
-            el('span', { class: 'avatar', text: row.avatar }),
-            el('span', { class: 'podium-name', text: row.pseudo }),
-            el('span', { class: 'podium-score', text: row.winner ? (ranking.filter((r) => r.winner).length > 1 ? 'Ex æquo' : 'Vainqueur') : `éliminé·e à la Q${row.out + 1}` }),
-            el('span', { class: 'podium-block', text: String(row.rank) }),
-          ])));
+          renderPodium($('he-podium'), ranking.map((row) => ({ ...row, label: battleLabel(row, ranking) })));
           const rest = ranking.slice(3);
           $('he-board').classList.add('is-final');
           $('he-board').replaceChildren(...rest.map((row) => el('li', { class: 'board-row survivor is-out' }, [
@@ -896,12 +908,7 @@ export async function startApp(store, { demo = false } = {}) {
           $('he-board').hidden = !rest.length;
         } else {
           const board = rows();
-          $('he-podium').replaceChildren(...board.filter((r) => r.rank <= 3).slice(0, 3).map((row, n) => el('li', { class: 'podium-step', 'data-rank': String(n + 1) }, [
-            el('span', { class: 'avatar', text: row.avatar }),
-            el('span', { class: 'podium-name', text: row.pseudo }),
-            el('span', { class: 'podium-score', text: `${points(row.total)} pts` }),
-            el('span', { class: 'podium-block', text: String(row.rank) }),
-          ])));
+          renderPodium($('he-podium'), board.filter((r) => r.rank <= 3).map((row) => ({ ...row, label: `${points(row.total)} pts` })));
           renderBoard($('he-board'), board.slice(3), { final: true });
           $('he-board').hidden = board.length <= 3;
         }
@@ -1253,8 +1260,12 @@ export async function startApp(store, { demo = false } = {}) {
             const coWinners = ranking.filter((r) => r.winner).length;
             $('pe-rank').textContent = !row ? 'Partie terminée' : (row.winner ? (coWinners > 1 ? 'Ex æquo ! 🏆' : 'Victoire ! 🏆') : `${ordinal(row.rank)} sur ${ranking.length}`);
             $('pe-total').textContent = row && !row.winner ? `Éliminé·e à la question ${row.out + 1}` : (row ? 'Dernier survivant' : '');
+            renderPodium($('pe-podium'), ranking.map((r) => ({ ...r, label: battleLabel(r, ranking) })), { me: store.uid });
+            const rest = ranking.slice(3, 10);
+            if (row && row.rank > 3 && !rest.includes(row)) rest.push(row);
+            $('pe-board').hidden = !rest.length;
             $('pe-board').classList.add('is-final');
-            $('pe-board').replaceChildren(...ranking.slice(0, 10).map((r) => el('li', { class: `board-row survivor${r.uid === store.uid ? ' is-me' : ''}${r.winner ? ' is-winner' : ' is-out'}` }, [
+            $('pe-board').replaceChildren(...rest.map((r) => el('li', { class: `board-row survivor${r.uid === store.uid ? ' is-me' : ''}${r.winner ? ' is-winner' : ' is-out'}` }, [
               el('span', { class: 'board-rank', text: String(r.rank) }),
               el('span', { class: 'avatar', text: r.avatar }),
               el('span', { class: 'board-name' }, [el('span', { text: r.pseudo })]),
@@ -1267,7 +1278,10 @@ export async function startApp(store, { demo = false } = {}) {
           const { board, mine: row } = myRow();
           $('pe-rank').textContent = row ? (row.rank === 1 ? 'Victoire ! 🏆' : `${ordinal(row.rank)} sur ${board.length}`) : 'Partie terminée';
           $('pe-total').textContent = row ? `${points(row.total)} points` : '';
-          renderBoard($('pe-board'), board, { me: store.uid, limit: 10, final: true });
+          renderPodium($('pe-podium'), board.filter((r) => r.rank <= 3).map((r) => ({ ...r, label: `${points(r.total)} pts` })), { me: store.uid });
+          const podiumSize = Math.min(3, board.filter((r) => r.rank <= 3).length);
+          renderBoard($('pe-board'), board.slice(podiumSize), { me: store.uid, limit: 10 - podiumSize, final: true });
+          $('pe-board').hidden = board.length <= podiumSize;
           if (row?.rank === 1 && lastResultFor !== 'end') launchConfetti();
           lastResultFor = 'end';
           break;

@@ -392,6 +392,15 @@ button.answer:disabled { cursor: default; }
 .podium-step[data-rank="1"] > :not(.podium-block) { animation: appear 0.4s ease 1.8s both; }
 .podium-step[data-rank="2"] > :not(.podium-block) { animation: appear 0.4s ease 1.2s both; }
 .podium-step[data-rank="3"] > :not(.podium-block) { animation: appear 0.4s ease 0.6s both; }
+.podium-step.is-me .podium-name { background: var(--quiz-soft); border: 2px solid var(--quiz); border-radius: 999px; padding: 0 10px; }
+.podium-compact { max-width: 460px; gap: 8px; margin-top: 8px; }
+.podium-compact .podium-step .avatar { width: 44px; height: 44px; font-size: 26px; }
+.podium-compact .podium-name { font-size: 0.95rem; }
+.podium-compact .podium-score { font-size: 0.85rem; }
+.podium-compact .podium-block { font-size: 1.6rem; }
+.podium-compact .podium-step[data-rank="1"] .podium-block { height: 96px; }
+.podium-compact .podium-step[data-rank="2"] .podium-block { height: 68px; }
+.podium-compact .podium-step[data-rank="3"] .podium-block { height: 48px; }
 @keyframes rise { from { transform: scaleY(0); transform-origin: bottom; } to { transform: scaleY(1); transform-origin: bottom; } }
 
 /* ---------------------------------------------------------------- Petits écrans */
@@ -709,3 +718,9 @@ button.player-pill:hover { border-color: var(--bad); }
 .home-intro .hero-video { border: 2px solid var(--line); box-shadow: 4px 4px 0 var(--drop); }
 .home-intro .hero-video video { border-radius: calc(16px - 2px); clip-path: inset(0 round calc(16px - 2px)); }
 @media (max-width: 820px) { .home-grid #join-form { order: -1; } }
+
+/* Classement affiché sous le podium : il commence au 4e, sans les couleurs or, argent et bronze. */
+.board.after-podium .board-row:nth-child(1) { background: var(--surface); color: var(--text); }
+.board.after-podium .board-row:nth-child(-n+3) .board-rank { color: var(--muted); }
+.board.after-podium .board-row:nth-child(1) .board-gain { color: var(--good); }
+.board.after-podium .board-row.is-me { background: var(--quiz-soft); }
