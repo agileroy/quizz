@@ -342,3 +342,21 @@ test('revanche : l\'animateur relance, les joueurs restent ou partent, ceux qui 
   assert.ok(await host.store.proposeRematch(code, false));
   assert.equal(server.read(`${game(code)}/meta/replay`), null);
 });
+
+test('mode enfants : partie créée en mode kids, temps doublé, points fixes', async () => {
+  const { server, make } = setup();
+  const host = make('host');
+  const alice = make('alice');
+  const id = await host.store.saveTheme({ title: 'Enfants', questions: QUESTIONS });
+  const code = await host.store.createGame(id, 2, { mode: 'kids' });
+  assert.equal(server.read(`${game(code)}/meta/mode`), 'kids');
+  assert.equal(await alice.store.join(code, 'Alice', '🦊'), null);
+  assert.ok(await host.store.openQuestion(code, 0));
+  const t = server.read(`${game(code)}/questions/0/t`);
+  assert.equal(server.read(`${game(code)}/meta/duration`), Math.min(120, t * 2));
+  const c = server.read(`${game(code)}/secret/0/c`);
+  assert.ok(await alice.store.answer(code, 0, c));
+  assert.ok(await host.store.revealQuestion(code));
+  assert.equal(server.read(`${game(code)}/scores/alice/last`), 100);
+  await denied(host.db.set(`${game(code)}/meta/mode`, 'bebe'));
+});

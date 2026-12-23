@@ -364,7 +364,7 @@
               ".validate": false
             },
             "mode": {
-              ".validate": "newData.isString() && newData.val().matches(/^(classic|battle)$/)"
+              ".validate": "newData.isString() && newData.val().matches(/^(classic|battle|kids)$/)"
             },
             "lives": {
               ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5 && newData.val() % 1 === 0"

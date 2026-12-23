@@ -5,7 +5,7 @@
 
 import {
   GAME_TTL_MS, GRACE_MS, STATUS, LIMITS, AVATARS, MODES, DEFAULT_LIVES, MIN_LIVES, MAX_LIVES, BATTLE_QUESTIONS,
-  generateCode, isValidThemeId, themeId, pickQuestions, pickBattleQuestions, pairPlayers, resolveBattle,
+  generateCode, isValidThemeId, themeId, pickQuestions, pickBattleQuestions, questionDuration, pairPlayers, resolveBattle,
   pseudoKey, cleanText, validatePseudo, scoreQuestion, categoriesOf, ADMIN_EMAIL,
 } from './quizz-core.js?v=__VERSION__';
 
@@ -188,7 +188,7 @@ export function createQuizzStore(db, { random = cryptoRandom, hosted = memoryLis
         await db.update(gamePath(code), {
           meta: {
             hostUid: db.uid, createdAt, themeId: id, title: theme.title, total: picked.length, status: STATUS.lobby,
-            mode: battle ? MODES.battle : MODES.classic,
+            mode: battle ? MODES.battle : (mode === MODES.kids ? MODES.kids : MODES.classic),
             ...(battle ? { lives: Math.min(MAX_LIVES, Math.max(MIN_LIVES, Math.round(lives) || DEFAULT_LIVES)) } : {}),
           },
           questions: picked.map(({ q, a, t, k, img }) => ({ q, a, t, ...(k ? { k } : {}), ...(img ? { img } : {}) })),
@@ -205,7 +205,7 @@ export function createQuizzStore(db, { random = cryptoRandom, hosted = memoryLis
       const [t, meta] = await Promise.all([db.get(`${base}/questions/${index}/t`), db.get(`${base}/meta`)]);
       if (typeof t !== 'number' || !meta) return false;
       const changes = {
-        'meta/status': STATUS.question, 'meta/current': String(index), 'meta/startedAt': db.TIMESTAMP, 'meta/duration': t,
+        'meta/status': STATUS.question, 'meta/current': String(index), 'meta/startedAt': db.TIMESTAMP, 'meta/duration': questionDuration(t, meta.mode),
       };
       if (meta.mode === MODES.battle) {
         // Battle royale : vies données aux joueurs présents à la première question, puis apairage des survivants.
@@ -238,6 +238,7 @@ export function createQuizzStore(db, { random = cryptoRandom, hosted = memoryLis
       if (!secret) return false;
       const result = scoreQuestion({
         answers, correct: secret.c, startedAt: meta.startedAt, durationMs: meta.duration * 1000, scores, players,
+        kids: meta.mode === MODES.kids,
       });
       const reveal = { c: secret.c, counts: result.counts };
       if (secret.x) reveal.x = secret.x;

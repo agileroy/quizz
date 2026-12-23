@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseQuestionRows, parseCorrect, parseCsv, jsonRows, pickQuestions, pointsFor, scoreQuestion, leaderboard,
-  themeId, pseudoKey, generateCode, isValidCode, normalizeCode, titleFromFileName, remainingSeconds, TEMPLATE_HEADERS, answerSeconds, formatSeconds, isImageUrl, themeSheets,
+  themeId, pseudoKey, generateCode, isValidCode, normalizeCode, titleFromFileName, remainingSeconds, TEMPLATE_HEADERS, answerSeconds, formatSeconds, isImageUrl, themeSheets, questionDuration, KIDS_POINTS,
 } from '../site/js/quizz-core.js';
 
 test('lecture des lignes : en-têtes repérés, temps et explication facultatifs', () => {
@@ -149,4 +149,18 @@ test('images : colonne « Image » lue à l\'import, vérifiée, et gardée à l
   assert.equal(themeSheets(questions)[0].rows[1][9], 'themes/img/drapeau-japon.svg');
   assert.equal(isImageUrl('javascript:alert(1)'), false);
   assert.equal(isImageUrl('themes/img/../x.svg'), false);
+});
+
+test('mode enfants : 100 points par bonne réponse, quelle que soit la rapidité ; deux fois plus de temps', () => {
+  const players = { a: { pseudo: 'A' }, b: { pseudo: 'B' }, c: { pseudo: 'C' } };
+  const answers = { a: { choice: 1, at: 1_000 }, b: { choice: 1, at: 19_900 }, c: { choice: 2, at: 500 } };
+  const kids = scoreQuestion({ answers, correct: 1, startedAt: 0, durationMs: 20_000, scores: null, players, kids: true });
+  assert.equal(kids.scores.a.last, KIDS_POINTS);
+  assert.equal(kids.scores.b.last, KIDS_POINTS);
+  assert.equal(kids.scores.c.last, 0);
+  const classic = scoreQuestion({ answers, correct: 1, startedAt: 0, durationMs: 20_000, scores: null, players });
+  assert.ok(classic.scores.a.last > classic.scores.b.last);
+  assert.equal(questionDuration(20, 'kids'), 40);
+  assert.equal(questionDuration(90, 'kids'), 120);
+  assert.equal(questionDuration(20, 'classic'), 20);
 });

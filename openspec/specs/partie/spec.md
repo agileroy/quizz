@@ -30,6 +30,14 @@ La bonne réponse SHALL être révélée à la fin du compte à rebours, dès qu
 ### Requirement: Classement et podium
 Après chaque révélation, l'animateur SHALL afficher le classement (10 premiers) : scores avant la question, puis montée des scores et glissement vers le nouvel ordre, avec les points gagnés et, à partir de la deuxième question, les places gagnées ou perdues. Après la dernière question, le podium (3 premiers) puis le reste du classement SHALL s'afficher, avec confettis. Chaque joueur SHALL voir aussi le podium sur son écran, sa propre place mise en avant s'il y figure, puis la suite du classement et son rang.
 
+### Requirement: Mode enfants
+À la création (et pour une revanche), l'animateur SHALL pouvoir choisir le mode « Enfants ». Dans ce mode, seule la bonne réponse compte : chaque bonne réponse SHALL rapporter 100 points, quelle que soit la rapidité, et une mauvaise réponse ou une absence de réponse 0 point. Le temps de chaque question SHALL être doublé (120 s au plus), pour ne pas presser les enfants. La salle d'attente SHALL l'indiquer à l'animateur et aux joueurs. Le reste se déroule comme en mode classique (nombre de questions choisi, classement, podium).
+
+#### Scenario: Points sans chronomètre
+- **GIVEN** une partie en mode enfants, une question de 20 s
+- **WHEN** Léa répond juste au bout d'1 s et Tom répond juste au bout de 30 s
+- **THEN** la question dure 40 s, Léa et Tom gagnent chacun 100 points et sont ex æquo
+
 ### Requirement: Rejouer avec les mêmes joueurs
 Sur le podium, l'animateur SHALL pouvoir proposer une nouvelle partie aux mêmes joueurs, sans recréer de salle à la main. Chaque joueur SHALL alors choisir s'il reste ou s'il part ; pendant ce temps, l'animateur SHALL choisir le thème, le mode de jeu et le nombre de questions (ou de vies), et voir en direct qui reste, qui part et qui n'a pas répondu. Il SHALL pouvoir annuler sa proposition. Quand il lance la nouvelle partie, les joueurs qui restent SHALL la rejoindre automatiquement avec le même pseudo et le même avatar ; un joueur qui répond après le lancement et choisit de rester SHALL la rejoindre aussi. Seul l'animateur MUST pouvoir proposer la revanche et donner le code de la nouvelle partie ; chaque joueur MUST ne pouvoir donner que sa propre réponse.
 

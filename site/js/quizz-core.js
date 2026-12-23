@@ -349,8 +349,9 @@ export function pointsFor(isCorrect, elapsedMs, durationMs) {
  * Résultat d'une question, calculé par l'animateur à la révélation.
  * `answers` : { uid → { choice, at } } ; `scores` : { uid → { total, … } } avant la question.
  * Renvoie { counts: [4], scores: { uid → { total, last, correct, streak } } } pour tous les joueurs.
+ * `kids` : chaque bonne réponse vaut KIDS_POINTS, quelle que soit la rapidité.
  */
-export function scoreQuestion({ answers, correct, startedAt, durationMs, scores, players }) {
+export function scoreQuestion({ answers, correct, startedAt, durationMs, scores, players, kids = false }) {
   const counts = [0, 0, 0, 0];
   const next = {};
   const uids = new Set([...Object.keys(players ?? {}), ...Object.keys(scores ?? {})]);
@@ -360,7 +361,7 @@ export function scoreQuestion({ answers, correct, startedAt, durationMs, scores,
     const answered = answer && Number.isInteger(answer.choice) && answer.choice >= 0 && answer.choice <= 3;
     if (answered) counts[answer.choice] += 1;
     const isCorrect = Boolean(answered && answer.choice === correct);
-    const last = answered ? pointsFor(isCorrect, (answer.at ?? startedAt) - startedAt, durationMs) : 0;
+    const last = !answered || !isCorrect ? 0 : (kids ? KIDS_POINTS : pointsFor(true, (answer.at ?? startedAt) - startedAt, durationMs));
     next[uid] = {
       total: (previous.total ?? 0) + last,
       last,
@@ -418,7 +419,16 @@ export function plural(count, one, many) {
 
 /* ------------------------------------------------------------ Battle royale */
 
-export const MODES = { classic: 'classic', battle: 'battle' };
+export const MODES = { classic: 'classic', battle: 'battle', kids: 'kids' };
+/** Mode enfants : points fixes par bonne réponse, sans bonus de rapidité, et deux fois plus de temps. */
+export const KIDS_POINTS = 100;
+export const KIDS_TIME_FACTOR = 2;
+export const MAX_DURATION = 120;
+
+/** Durée d'une question selon le mode : doublée (120 s au plus) en mode enfants. */
+export function questionDuration(seconds, mode) {
+  return mode === MODES.kids ? Math.min(MAX_DURATION, seconds * KIDS_TIME_FACTOR) : seconds;
+}
 export const DEFAULT_LIVES = 3;
 export const MIN_LIVES = 1;
 export const MAX_LIVES = 5;

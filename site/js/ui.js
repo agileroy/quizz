@@ -380,7 +380,7 @@ export async function startApp(store, { demo = false } = {}) {
     const theme = themes.find((t) => t.id === id);
     const count = Math.round(Number($('count-input').value));
     if (!theme) return;
-    if (selectedMode() === MODES.classic && (!Number.isFinite(count) || count < 1 || count > theme.count)) {
+    if (selectedMode() !== MODES.battle && (!Number.isFinite(count) || count < 1 || count > theme.count)) {
       $('home-error').textContent = `Nombre de questions : entre 1 et ${theme.count}.`;
       $('home-error').hidden = false;
       return;
@@ -666,7 +666,9 @@ export async function startApp(store, { demo = false } = {}) {
       $('lobby-theme').textContent = meta().title;
       $('lobby-meta').textContent = isBattle(meta())
         ? `Battle royale · ${plural(meta().lives, 'vie', 'vies')} · un duel à chaque question, le dernier en vie gagne`
-        : `${plural(meta().total, 'question', 'questions')} · plus on répond vite et juste, plus on marque de points`;
+        : (meta().mode === MODES.kids
+          ? `Mode enfants · ${plural(meta().total, 'question', 'questions')} · seule la bonne réponse compte, prenez votre temps`
+          : `${plural(meta().total, 'question', 'questions')} · plus on répond vite et juste, plus on marque de points`);
       // Rendu par joueur : une pastille existante est mise à jour, pas recréée (son animation d'arrivée ne rejoue pas).
       const cloud = $('lobby-players');
       const existing = new Map([...cloud.children].map((node) => [node.dataset.uid, node]));
@@ -974,7 +976,7 @@ export async function startApp(store, { demo = false } = {}) {
       $('rematch-panel').hidden = false;
       $('he-replay').hidden = true;
       $('rm-error').hidden = true;
-      const radio = document.querySelector(`input[name="rm-mode"][value="${isBattle(m) ? MODES.battle : MODES.classic}"]`);
+      const radio = document.querySelector(`input[name="rm-mode"][value="${Object.values(MODES).includes(m.mode) ? m.mode : MODES.classic}"]`);
       if (radio) radio.checked = true;
       $('rm-lives').value = String(m.lives ?? DEFAULT_LIVES);
       delete $('rm-count').dataset.touched;
@@ -1030,7 +1032,7 @@ export async function startApp(store, { demo = false } = {}) {
       const count = Math.round(Number($('rm-count').value));
       const fail = (message) => { $('rm-error').textContent = message; $('rm-error').hidden = false; };
       if (!theme) { fail('Choisissez un thème.'); return; }
-      if (rematchMode() === MODES.classic && (!Number.isFinite(count) || count < 1 || count > theme.count)) {
+      if (rematchMode() !== MODES.battle && (!Number.isFinite(count) || count < 1 || count > theme.count)) {
         fail(`Nombre de questions : entre 1 et ${theme.count}.`);
         return;
       }
@@ -1338,7 +1340,9 @@ export async function startApp(store, { demo = false } = {}) {
           $('pw-pseudo').textContent = mine.pseudo;
           $('pw-hint').textContent = isBattle(m)
             ? `Battle royale · ${plural(m.lives ?? DEFAULT_LIVES, 'vie', 'vies')} : à chaque question, un duel. Le plus lent ou celui qui se trompe perd un cœur.`
-            : 'L\'animateur va bientôt lancer le quiz.';
+            : (m.mode === MODES.kids
+              ? 'Mode enfants : seule la bonne réponse compte, pas besoin de se dépêcher !'
+              : 'L\'animateur va bientôt lancer le quiz.');
           $('pw-players').replaceChildren(...Object.entries(data.players ?? {}).filter(([, p]) => p?.pseudo)
             .map(([, p]) => el('li', { class: 'player-pill' }, [el('span', { class: 'avatar', text: p.avatar }), p.pseudo])));
           break;
