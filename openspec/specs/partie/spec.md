@@ -38,6 +38,18 @@ Après chaque révélation, l'animateur SHALL afficher le classement (10 premier
 - **WHEN** Léa répond juste au bout d'1 s et Tom répond juste au bout de 30 s
 - **THEN** la question dure 40 s, Léa et Tom gagnent chacun 100 points et sont ex æquo
 
+### Requirement: Pouvoirs
+L'option « Pouvoirs » se coche à la création d'une partie et à la revanche (choix retenu par le navigateur). Elle s'ajoute au mode classique ou enfants, jamais au battle royale.
+- Un joueur gagne un pouvoir tiré au hasard toutes les 3 bonnes réponses d'affilée ; à la révélation de la question du milieu (parties de 4 questions ou plus, 2 joueurs ou plus), le tiers du bas du classement en reçoit un. Un joueur en garde 2 au plus.
+- **Double** : si la réponse est juste, les points de la question comptent double. **50/50** : deux mauvaises réponses sont retirées de l'écran du joueur seul, tant qu'il n'a pas répondu.
+- Un seul pouvoir par question, utilisable seulement pendant que la question est ouverte et s'il est en réserve (contrôlé par la base). Un pouvoir utilisé est perdu même si la réponse est fausse.
+- L'animateur voit qui a utilisé quel pouvoir ; le joueur voit le pouvoir gagné sur son écran de résultat.
+
+#### Scenario: Double gagnant
+- **GIVEN** une partie avec pouvoirs où Léa a un Double
+- **WHEN** Léa l'utilise puis répond juste
+- **THEN** ses points de la question sont doublés et le Double sort de sa réserve
+
 ### Requirement: Rejouer avec les mêmes joueurs
 Sur le podium, l'animateur SHALL pouvoir proposer une nouvelle partie aux mêmes joueurs, sans recréer de salle à la main. Chaque joueur SHALL alors choisir s'il reste ou s'il part ; pendant ce temps, l'animateur SHALL choisir le thème, le mode de jeu et le nombre de questions (ou de vies), et voir en direct qui reste, qui part et qui n'a pas répondu. Il SHALL pouvoir annuler sa proposition. Quand il lance la nouvelle partie, les joueurs qui restent SHALL la rejoindre automatiquement avec le même pseudo et le même avatar ; un joueur qui répond après le lancement et choisit de rester SHALL la rejoindre aussi. Seul l'animateur MUST pouvoir proposer la revanche et donner le code de la nouvelle partie ; chaque joueur MUST ne pouvoir donner que sa propre réponse.
 

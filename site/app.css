@@ -745,3 +745,22 @@ button.player-pill:hover { border-color: var(--bad); }
 .rematch-invite { display: grid; gap: 12px; text-align: center; margin: 16px 0; }
 .rematch-title { font-weight: 700; margin: 0; }
 .rematch-invite .host-actions { justify-content: center; }
+
+/* Pouvoirs */
+.power-toggle {
+  display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 2px dashed var(--line); border-radius: 12px;
+  background: var(--paper); cursor: pointer; font-weight: 400;
+}
+.power-toggle input { width: auto; min-height: 0; margin-top: 4px; accent-color: var(--quiz); }
+.power-toggle span { display: flex; flex-direction: column; gap: 2px; }
+.power-toggle small { color: var(--muted); }
+.power-toggle:has(input:checked) { border-style: solid; background: var(--yellow); color: var(--on-bright); box-shadow: 3px 3px 0 var(--drop); }
+.power-toggle:has(input:checked) small { color: var(--on-bright); }
+.power-toggle:has(input:disabled) { opacity: 0.5; cursor: not-allowed; }
+.power-bar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; margin-top: 12px; }
+.power-bar .button { min-height: 44px; }
+.power-bar .power-note { margin: 0; font-weight: 700; }
+.power-bar .power-empty { margin: 0; color: var(--muted); font-size: 0.9rem; }
+.answers .answer.is-removed { opacity: 0.25; filter: grayscale(1); text-decoration: line-through; }
+.power-feed { text-align: center; font-weight: 700; margin: 8px 0 0; }
+.power-won { text-align: center; font-weight: 800; font-size: 1.2rem; margin: 8px 0; }

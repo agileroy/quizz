@@ -2,7 +2,7 @@
 // L'animateur pilote la partie : son onglet ouvre les questions, révèle les réponses et compte les points.
 
 import {
-  AVATARS, DEFAULT_COUNT, LETTERS, STATUS, MODES, DEFAULT_LIVES, battleRanking, duelMessage, answerSeconds, formatSeconds, TEMPLATE_HEADERS, isValidCode, normalizeCode, parseQuestionRows, parseCsv,
+  AVATARS, DEFAULT_COUNT, LETTERS, STATUS, MODES, DEFAULT_LIVES, battleRanking, duelMessage, answerSeconds, formatSeconds, POWERS, POWER_KEYS, POWER_STREAK, TEMPLATE_HEADERS, isValidCode, normalizeCode, parseQuestionRows, parseCsv,
   jsonRows, categoriesOf, templateSheets, themeSheets, titleFromFileName, leaderboard, remainingSeconds, onlinePlayers, plural, validatePseudo,
 } from './quizz-core.js?v=__VERSION__';
 import { asList } from './quizz-store.js?v=__VERSION__';
@@ -358,10 +358,13 @@ export async function startApp(store, { demo = false } = {}) {
   function selectedMode() {
     return document.querySelector('input[name="mode"]:checked')?.value ?? MODES.classic;
   }
+  const POWERS_KEY = 'quizz.powers';
   function syncMode() {
     const battle = selectedMode() === MODES.battle;
     $('lives-field').hidden = !battle;
     $('count-field').hidden = battle;
+    $('powers-input').disabled = battle;
+    $('powers-field').title = battle ? 'Pas de pouvoirs en battle royale' : '';
     try { localStorage.setItem(MODE_KEY, selectedMode()); } catch { /* stockage indisponible */ }
   }
   for (const radio of document.querySelectorAll('input[name="mode"]')) radio.addEventListener('change', syncMode);
@@ -372,6 +375,8 @@ export async function startApp(store, { demo = false } = {}) {
   } catch { /* stockage indisponible */ }
   syncMode();
   $('count-input').addEventListener('input', () => { $('count-input').dataset.touched = '1'; });
+  $('powers-input').checked = stored(POWERS_KEY) === true;
+  $('powers-input').addEventListener('change', () => store_(POWERS_KEY, $('powers-input').checked));
 
   $('create-form').addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -388,7 +393,9 @@ export async function startApp(store, { demo = false } = {}) {
     $('create-submit').disabled = true;
     try {
       store_(LAST_THEME_KEY, id);
-      const code = await store.createGame(id, count, { mode: selectedMode(), lives: Number($('lives-input').value) || DEFAULT_LIVES });
+      const code = await store.createGame(id, count, {
+        mode: selectedMode(), lives: Number($('lives-input').value) || DEFAULT_LIVES, powers: $('powers-input').checked,
+      });
       go({ animer: code });
     } catch (error) {
       $('home-error').textContent = error?.message || 'Création impossible : réessayez.';
@@ -642,6 +649,7 @@ export async function startApp(store, { demo = false } = {}) {
     let data = null;
     let answers = {};
     let stopAnswers = null;
+    let stopUses = null;
     let answersFor = null;
     let builtFor = null;
     let revealing = false;
@@ -668,7 +676,8 @@ export async function startApp(store, { demo = false } = {}) {
         ? `Battle royale · ${plural(meta().lives, 'vie', 'vies')} · un duel à chaque question, le dernier en vie gagne`
         : (meta().mode === MODES.kids
           ? `Mode enfants · ${plural(meta().total, 'question', 'questions')} · seule la bonne réponse compte, prenez votre temps`
-          : `${plural(meta().total, 'question', 'questions')} · plus on répond vite et juste, plus on marque de points`);
+          : `${plural(meta().total, 'question', 'questions')} · plus on répond vite et juste, plus on marque de points`)
+        + (meta().powers ? ' · ⚡ pouvoirs activés' : '');
       // Rendu par joueur : une pastille existante est mise à jour, pas recréée (son animation d'arrivée ne rejoue pas).
       const cloud = $('lobby-players');
       const existing = new Map([...cloud.children].map((node) => [node.dataset.uid, node]));
@@ -714,6 +723,20 @@ export async function startApp(store, { demo = false } = {}) {
       answers = {};
       answersFor = i;
       stopAnswers = i === undefined ? null : store.watchAnswers(code, i, (value) => { answers = value; renderQuestionLive(); });
+      stopUses?.();
+      stopUses = null;
+      $('hq-powers').hidden = true;
+      if (i !== undefined && meta()?.powers) {
+        const hinted = new Set();
+        stopUses = store.watchUses(code, i, (uses) => {
+          const entries = Object.entries(uses).filter(([, u]) => POWERS[u?.p]);
+          for (const [uid, u] of entries) {
+            if (u.p === 'fifty' && !hinted.has(uid)) { hinted.add(uid); store.giveFiftyHint(code, i, uid); }
+          }
+          $('hq-powers').hidden = !entries.length;
+          $('hq-powers').textContent = entries.map(([uid, u]) => `${POWERS[u.p].icon} ${players()[uid]?.pseudo ?? '?'}`).join('   ');
+        });
+      }
     }
 
     function renderQuestionLive() {
@@ -960,6 +983,7 @@ export async function startApp(store, { demo = false } = {}) {
       const battle = rematchMode() === MODES.battle;
       $('rm-lives-field').hidden = !battle;
       $('rm-count-field').hidden = battle;
+      $('rm-powers').disabled = battle;
     }
     function updateRematchCount() {
       const theme = rematchThemes.find((t) => t.id === $('rm-theme').value);
@@ -979,6 +1003,7 @@ export async function startApp(store, { demo = false } = {}) {
       const radio = document.querySelector(`input[name="rm-mode"][value="${Object.values(MODES).includes(m.mode) ? m.mode : MODES.classic}"]`);
       if (radio) radio.checked = true;
       $('rm-lives').value = String(m.lives ?? DEFAULT_LIVES);
+      $('rm-powers').checked = Boolean(m.powers);
       delete $('rm-count').dataset.touched;
       syncRematchMode();
       stopRematchThemes?.();
@@ -1038,7 +1063,9 @@ export async function startApp(store, { demo = false } = {}) {
       }
       $('rm-start').disabled = true;
       try {
-        const next = await store.createGame(id, count, { mode: rematchMode(), lives: Number($('rm-lives').value) || DEFAULT_LIVES });
+        const next = await store.createGame(id, count, {
+          mode: rematchMode(), lives: Number($('rm-lives').value) || DEFAULT_LIVES, powers: $('rm-powers').checked,
+        });
         await store.linkRematch(code, next);
         store_(LAST_THEME_KEY, id);
         go({ animer: next });
@@ -1084,6 +1111,7 @@ export async function startApp(store, { demo = false } = {}) {
       stop();
       stopRematchThemes?.();
       stopAnswers?.();
+      stopUses?.();
       stopBoard?.();
       clearInterval(frame);
       frame = null;
@@ -1113,6 +1141,8 @@ export async function startApp(store, { demo = false } = {}) {
     let joinedOnce = false;
     let editing = false;
     let stopMine = null;
+    let stopMyPower = null;
+    let myPower = { use: null, hint: null };
     let mineFor = null;
     let myChoice = null;
     let builtFor = null;
@@ -1165,9 +1195,41 @@ export async function startApp(store, { demo = false } = {}) {
       const i = meta()?.current;
       if (mineFor === i) return;
       stopMine?.();
+      stopMyPower?.();
       myChoice = null;
+      myPower = { use: null, hint: null };
       mineFor = i;
       stopMine = i === undefined ? null : store.watchMyAnswer(code, i, (choice) => { myChoice = choice; renderAnswerState(); });
+      stopMyPower = i === undefined || !meta()?.powers ? null
+        : store.watchMyPower(code, i, (value) => { myPower = value; renderAnswerState(); });
+    }
+
+    /** Pouvoirs : boutons pour ceux en réserve, puis l'effet de celui utilisé sur cette question. */
+    function renderPowers(open) {
+      const bar = $('pq-powers');
+      if (!meta()?.powers) { bar.hidden = true; return; }
+      bar.hidden = false;
+      const used = POWERS[myPower.use];
+      if (used) {
+        bar.replaceChildren(el('p', { class: 'power-note', text: `${used.icon} ${used.name} : ${used.hint}` }));
+        return;
+      }
+      const inventory = data.powers?.[store.uid] ?? {};
+      const owned = POWER_KEYS.filter((key) => Number(inventory[key]) > 0);
+      if (!owned.length) {
+        bar.replaceChildren(el('p', { class: 'power-empty', text: `⚡ ${POWER_STREAK} bonnes réponses d'affilée = un pouvoir` }));
+        return;
+      }
+      bar.replaceChildren(...owned.map((key) => el('button', {
+        type: 'button', class: 'button button-ghost',
+        text: `${POWERS[key].icon} ${POWERS[key].name}${inventory[key] > 1 ? ` ×${inventory[key]}` : ''}`,
+        title: POWERS[key].hint,
+        disabled: !open || (key === 'fifty' && myChoice !== null) ? '' : null,
+        onclick: async (event) => {
+          event.currentTarget.disabled = true;
+          if (!(await store.usePower(code, meta().current, key))) event.currentTarget.disabled = false;
+        },
+      })));
     }
 
     function buildQuestion() {
@@ -1212,9 +1274,12 @@ export async function startApp(store, { demo = false } = {}) {
       const open = meta()?.status === STATUS.question && remainingSeconds(meta(), store.serverNow()) > 0;
       list.classList.toggle('is-locked', answered);
       [...list.querySelectorAll('.answer')].forEach((node, n) => {
-        node.disabled = !open;
+        const removed = Boolean(myPower.hint?.includes(n));
+        node.disabled = !open || removed;
+        node.classList.toggle('is-removed', removed);
         node.classList.toggle('is-chosen', answered && n === myChoice);
       });
+      renderPowers(open);
       $('pq-status').textContent = answered
         ? (open ? 'Réponse envoyée ! Tu peux encore changer d\'avis tant que tout le monde n\'a pas répondu.' : 'Réponse envoyée ! Attends les autres…')
         : (open ? '' : 'Temps écoulé !');
@@ -1283,6 +1348,11 @@ export async function startApp(store, { demo = false } = {}) {
       $('pr-icon').setAttribute('href', state === 'good' ? '#icon-check' : '#icon-cross');
       $('pr-title').textContent = state === 'good' ? (score.streak >= 3 ? `Bonne réponse ! Série de ${score.streak} 🔥` : 'Bonne réponse !') : (state === 'bad' ? 'Raté !' : 'Pas de réponse');
       $('pr-points').textContent = `+${points(score?.last ?? 0)} points`;
+      const inventory = data.powers?.[store.uid];
+      const won = inventory?.wonAt === String(i) ? POWERS[inventory.won] : null;
+      $('pr-power').hidden = !won;
+      if (won) $('pr-power').textContent = `🎁 Nouveau pouvoir : ${won.icon} ${won.name} !`;
+      if (myPower.use === 'double' && score?.correct) $('pr-points').textContent += ' (×2 ⚡)';
       const duelLine = $('pr-duel');
       duelLine.hidden = true;
       if (isBattle(meta())) {
@@ -1450,6 +1520,7 @@ export async function startApp(store, { demo = false } = {}) {
     teardown = () => {
       stop();
       stopMine?.();
+      stopMyPower?.();
       clearInterval(frame);
       store.closePresence();
     };

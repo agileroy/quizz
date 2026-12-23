@@ -5,7 +5,7 @@
 
 import {
   GAME_TTL_MS, GRACE_MS, STATUS, LIMITS, AVATARS, MODES, DEFAULT_LIVES, MIN_LIVES, MAX_LIVES, BATTLE_QUESTIONS,
-  generateCode, isValidThemeId, themeId, pickQuestions, pickBattleQuestions, questionDuration, pairPlayers, resolveBattle,
+  generateCode, isValidThemeId, themeId, pickQuestions, pickBattleQuestions, questionDuration, applyPowers, fiftyHint, POWER_KEYS, pairPlayers, resolveBattle,
   pseudoKey, cleanText, validatePseudo, scoreQuestion, categoriesOf, ADMIN_EMAIL,
 } from './quizz-core.js?v=__VERSION__';
 
@@ -171,7 +171,7 @@ export function createQuizzStore(db, { random = cryptoRandom, hosted = memoryLis
      * Crée une partie de `count` questions tirées du thème ; le navigateur appelant en est l'animateur.
      * Les bonnes réponses et les explications restent dans `secret`, lisible par l'animateur seul.
      */
-    async createGame(id, count, { mode = MODES.classic, lives = DEFAULT_LIVES } = {}) {
+    async createGame(id, count, { mode = MODES.classic, lives = DEFAULT_LIVES, powers = false } = {}) {
       const theme = await store.getTheme(id);
       if (!theme) throw new Error('Thème introuvable.');
       const battle = mode === MODES.battle;
@@ -190,6 +190,7 @@ export function createQuizzStore(db, { random = cryptoRandom, hosted = memoryLis
             hostUid: db.uid, createdAt, themeId: id, title: theme.title, total: picked.length, status: STATUS.lobby,
             mode: battle ? MODES.battle : (mode === MODES.kids ? MODES.kids : MODES.classic),
             ...(battle ? { lives: Math.min(MAX_LIVES, Math.max(MIN_LIVES, Math.round(lives) || DEFAULT_LIVES)) } : {}),
+            ...(!battle && powers ? { powers: true } : {}),
           },
           questions: picked.map(({ q, a, t, k, img }) => ({ q, a, t, ...(k ? { k } : {}), ...(img ? { img } : {}) })),
           secret: picked.map(({ c, x }) => (x ? { c, x } : { c })),
@@ -236,13 +237,22 @@ export function createQuizzStore(db, { random = cryptoRandom, hosted = memoryLis
         db.get(`${base}/scores`), db.get(`${base}/players`),
       ]);
       if (!secret) return false;
+      const powerChanges = {};
       const result = scoreQuestion({
         answers, correct: secret.c, startedAt: meta.startedAt, durationMs: meta.duration * 1000, scores, players,
         kids: meta.mode === MODES.kids,
       });
+      if (meta.powers) {
+        const [uses, powers] = await Promise.all([db.get(`${base}/uses/${index}`), db.get(`${base}/powers`)]);
+        const applied = applyPowers({
+          scores: result.scores, uses, powers, players, index: Number(index), total: meta.total, random,
+        });
+        result.scores = applied.scores;
+        for (const [uid, inventory] of Object.entries(applied.powers)) powerChanges[`powers/${uid}`] = inventory;
+      }
       const reveal = { c: secret.c, counts: result.counts };
       if (secret.x) reveal.x = secret.x;
-      const changes = { [`reveals/${index}`]: reveal, 'meta/status': STATUS.reveal };
+      const changes = { ...powerChanges, [`reveals/${index}`]: reveal, 'meta/status': STATUS.reveal };
       for (const [uid, score] of Object.entries(result.scores)) changes[`scores/${uid}`] = score;
       if (meta.mode === MODES.battle) {
         const battle = (await db.get(`${base}/battle`)) ?? {};
@@ -316,6 +326,7 @@ export function createQuizzStore(db, { random = cryptoRandom, hosted = memoryLis
         scores: `${gamePath(code)}/scores`,
         reveals: `${gamePath(code)}/reveals`,
         battle: `${gamePath(code)}/battle`,
+        powers: `${gamePath(code)}/powers`,
       }, callback);
     },
 
@@ -339,7 +350,39 @@ export function createQuizzStore(db, { random = cryptoRandom, hosted = memoryLis
         players: `${gamePath(code)}/players`,
         scores: `${gamePath(code)}/scores`,
         battle: `${gamePath(code)}/battle`,
+        powers: `${gamePath(code)}/powers`,
       }, callback);
+    },
+
+    /** Utilise un pouvoir sur la question `index` (un seul par question). False si refusé. */
+    usePower(code, index, power) {
+      if (!POWER_KEYS.includes(power)) return Promise.resolve(false);
+      return db.set(`${gamePath(code)}/uses/${index}/${db.uid}`, { p: power, at: db.TIMESTAMP }).then(() => true, () => false);
+    },
+
+    /** Pouvoirs utilisés sur la question `index` (vue animateur) : `callback({ uid → { p, at } })`. */
+    watchUses(code, index, callback) {
+      return db.onValue(`${gamePath(code)}/uses/${index}`, (value) => callback(value ?? {}));
+    },
+
+    /** L'animateur donne à `uid` les deux mauvaises réponses à retirer (50/50). */
+    async giveFiftyHint(code, index, uid) {
+      const base = gamePath(code);
+      const [secret, existing] = await Promise.all([db.get(`${base}/secret/${index}`), db.get(`${base}/hints/${index}/${uid}`)]);
+      if (!secret || existing) return false;
+      return db.set(`${base}/hints/${index}/${uid}`, fiftyHint(secret.c, random)).then(() => true, () => false);
+    },
+
+    /** Mon pouvoir sur la question `index` et, pour un 50/50, les réponses retirées : `callback({ use, hint })`. */
+    watchMyPower(code, index, callback) {
+      let use = null;
+      let hint = null;
+      const emit = () => callback({ use, hint });
+      const stops = [
+        db.onValue(`${gamePath(code)}/uses/${index}/${db.uid}`, (value) => { use = value?.p ?? null; emit(); }),
+        db.onValue(`${gamePath(code)}/hints/${index}/${db.uid}`, (value) => { hint = value ? Object.values(value).map(Number) : null; emit(); }),
+      ];
+      return () => stops.forEach((stop) => stop());
     },
 
     /** Ma réponse à une question : `callback(choix | null)`. */

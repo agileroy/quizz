@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseQuestionRows, parseCorrect, parseCsv, jsonRows, pickQuestions, pointsFor, scoreQuestion, leaderboard,
-  themeId, pseudoKey, generateCode, isValidCode, normalizeCode, titleFromFileName, remainingSeconds, TEMPLATE_HEADERS, answerSeconds, formatSeconds, isImageUrl, themeSheets, questionDuration, KIDS_POINTS,
+  themeId, pseudoKey, generateCode, isValidCode, normalizeCode, titleFromFileName, remainingSeconds, TEMPLATE_HEADERS, answerSeconds, formatSeconds, isImageUrl, themeSheets, questionDuration, KIDS_POINTS, applyPowers, fiftyHint, powerCount,
 } from '../site/js/quizz-core.js';
 
 test('lecture des lignes : en-têtes repérés, temps et explication facultatifs', () => {
@@ -163,4 +163,31 @@ test('mode enfants : 100 points par bonne réponse, quelle que soit la rapidité
   assert.equal(questionDuration(20, 'kids'), 40);
   assert.equal(questionDuration(90, 'kids'), 120);
   assert.equal(questionDuration(20, 'classic'), 20);
+});
+
+test('pouvoirs : Double, consommation, gain toutes les 3 bonnes réponses, coup de pouce à mi-partie, 2 au plus', () => {
+  const players = { a: { pseudo: 'A' }, b: { pseudo: 'B' }, c: { pseudo: 'C' } };
+  const scores = {
+    a: { total: 1800, last: 900, correct: true, answered: true, streak: 3 },
+    b: { total: 500, last: 0, correct: false, answered: true, streak: 0 },
+    c: { total: 100, last: 0, correct: false, answered: false, streak: 0 },
+  };
+  const powers = { a: { double: 1, fifty: 0 }, b: { double: 1, fifty: 1 } };
+  const uses = { a: { p: 'double' }, b: { p: 'double' } };
+  const out = applyPowers({ scores, uses, powers, players, index: 1, total: 4, random: () => 0 });
+  assert.equal(out.scores.a.last, 1800, 'Double si juste');
+  assert.equal(out.scores.a.total, 2700);
+  assert.equal(out.scores.b.last, 0, 'Double sans effet si faux');
+  assert.equal(out.powers.b.double, 0, 'pouvoir utilisé retiré, même si faux');
+  assert.equal(out.powers.a.double, 1, 'Double utilisé puis regagné (série de 3)');
+  assert.equal(out.powers.a.wonAt, '1');
+  assert.equal(out.powers.c.double, 1, 'coup de pouce au dernier à mi-partie');
+  assert.equal(out.powers.b.won, undefined);
+  const full = applyPowers({ scores: { a: { ...scores.a } }, uses: {}, powers: { a: { double: 1, fifty: 1 } }, players, index: 5, total: 10 });
+  assert.equal(powerCount(full.powers.a), 2, 'pas plus de 2 en réserve');
+  for (let k = 0; k < 20; k += 1) {
+    const hint = fiftyHint(2, Math.random);
+    assert.equal(hint.length, 2);
+    assert.ok(!hint.includes(2) && new Set(hint).size === 2);
+  }
 });

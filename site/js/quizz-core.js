@@ -585,3 +585,65 @@ export function duelMessage(result, opponents) {
     default: return '';
   }
 }
+
+/* ------------------------------------------------------------------ Pouvoirs */
+
+/** Pouvoirs (option, hors battle royale) : Double = points ×2 si juste ; 50/50 = deux mauvaises réponses retirées. */
+export const POWERS = {
+  double: { icon: '⚡', name: 'Double', hint: 'Tes points comptent double si tu as juste.' },
+  fifty: { icon: '✂️', name: '50/50', hint: 'Deux mauvaises réponses disparaissent.' },
+};
+export const POWER_KEYS = Object.keys(POWERS);
+export const MAX_POWERS = 2;
+export const POWER_STREAK = 3;
+
+/** Nombre de pouvoirs en réserve : { double: 1, fifty: 0, … } → 1. */
+export function powerCount(inventory) {
+  return POWER_KEYS.reduce((sum, key) => sum + (Number(inventory?.[key]) || 0), 0);
+}
+
+/** Deux mauvaises réponses (indices) tirées au hasard, pour un 50/50. */
+export function fiftyHint(correct, random = Math.random) {
+  const wrong = [0, 1, 2, 3].filter((i) => i !== correct);
+  wrong.splice(Math.floor(random() * wrong.length), 1);
+  return wrong;
+}
+
+/**
+ * Pouvoirs à la révélation de la question `index` (sur `total`), après le calcul des points (`scores`, modifié ici) :
+ * Double appliqué, pouvoirs utilisés retirés, puis gains : un pouvoir toutes les POWER_STREAK bonnes réponses
+ * d'affilée, et un coup de pouce au tiers du bas du classement à mi-partie. MAX_POWERS en réserve au plus.
+ * Renvoie { scores, powers: { uid → inventaire complet, avec `won`/`wonAt` s'il vient d'en gagner un } }.
+ */
+export function applyPowers({ scores, uses, powers, players, index, total, random = Math.random }) {
+  const next = {};
+  const uids = Object.keys(scores);
+  for (const uid of uids) {
+    const inventory = Object.fromEntries(POWER_KEYS.map((key) => [key, Number(powers?.[uid]?.[key]) || 0]));
+    const used = uses?.[uid]?.p;
+    if (POWER_KEYS.includes(used) && inventory[used] > 0) {
+      inventory[used] -= 1;
+      if (used === 'double' && scores[uid].correct) {
+        scores[uid] = { ...scores[uid], total: scores[uid].total + scores[uid].last, last: scores[uid].last * 2 };
+      }
+    }
+    next[uid] = inventory;
+  }
+  const give = (uid) => {
+    if (powerCount(next[uid]) >= MAX_POWERS) return;
+    const key = POWER_KEYS[Math.floor(random() * POWER_KEYS.length)];
+    next[uid][key] += 1;
+    next[uid].won = key;
+    next[uid].wonAt = String(index);
+  };
+  for (const uid of uids) {
+    const { correct, streak } = scores[uid];
+    if (correct && streak > 0 && streak % POWER_STREAK === 0) give(uid);
+  }
+  const present = uids.filter((uid) => players?.[uid]?.pseudo);
+  if (total >= 4 && present.length >= 2 && index + 1 === Math.ceil(total / 2)) {
+    const ranked = [...present].sort((a, b) => scores[a].total - scores[b].total);
+    for (const uid of ranked.slice(0, Math.ceil(present.length / 3))) if (next[uid].wonAt !== String(index)) give(uid);
+  }
+  return { scores, powers: next };
+}
