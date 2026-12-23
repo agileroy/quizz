@@ -307,3 +307,38 @@ test('images : enregistrées avec le thème, copiées dans la partie ; la base r
   await denied(db.set(`${ROOT}/themes/x`, bad('themes/img/../secret.svg')));
   await db.set(`${ROOT}/themes/x`, bad('https://exemple.org/chat.png'));
 });
+
+test('revanche : l\'animateur relance, les joueurs restent ou partent, ceux qui restent rejoignent la nouvelle partie', async () => {
+  const { server, make } = setup();
+  const host = make('host');
+  const alice = make('alice');
+  const bob = make('bob');
+  const id = await host.store.saveTheme({ title: 'Revanche', questions: QUESTIONS });
+  const code = await host.store.createGame(id, 1);
+  assert.equal(await alice.store.join(code, 'Alice', '🦊'), null);
+  assert.equal(await bob.store.join(code, 'Bob', '🐼'), null);
+  assert.ok(await host.store.endGame(code));
+
+  assert.equal(await alice.store.proposeRematch(code, true), false, 'seul l\'animateur relance');
+  assert.ok(await host.store.proposeRematch(code, true));
+  assert.equal(server.read(`${game(code)}/meta/replay`), true);
+
+  assert.ok(await alice.store.answerRematch(code, true));
+  assert.ok(await bob.store.answerRematch(code, false));
+  await denied(alice.db.set(`${game(code)}/players/bob/rematch`, true));
+  await denied(alice.db.set(`${game(code)}/players/alice/rematch`, 'oui'));
+  assert.equal(server.read(`${game(code)}/players/alice/rematch`), true);
+  assert.equal(server.read(`${game(code)}/players/bob/rematch`), false);
+
+  const next = await host.store.createGame(id, 2, { mode: 'battle', lives: 2 });
+  await denied(host.db.set(`${game(code)}/meta/next`, 'abcd'));
+  await denied(alice.db.set(`${game(code)}/meta/next`, next));
+  assert.ok(await host.store.linkRematch(code, next));
+  assert.equal(server.read(`${game(code)}/meta/next`), next);
+
+  assert.equal(await alice.store.join(next, 'Alice', '🦊'), null);
+  assert.deepEqual(Object.keys(server.read(`${game(next)}/players`)), ['alice']);
+
+  assert.ok(await host.store.proposeRematch(code, false));
+  assert.equal(server.read(`${game(code)}/meta/replay`), null);
+});

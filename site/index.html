@@ -238,8 +238,34 @@
         <ol class="board board-compact after-podium" id="he-board"></ol>
         <div class="host-actions">
           <a class="button button-ghost" href="./">Accueil</a>
-          <button type="button" class="button button-primary" id="he-replay">Rejouer avec ce thème</button>
+          <button type="button" class="button button-primary" id="he-replay">Rejouer avec les mêmes joueurs</button>
         </div>
+        <form class="panel rematch-panel" id="rematch-panel" novalidate hidden>
+          <h2>Nouvelle partie</h2>
+          <p class="muted">Les joueurs choisissent s'ils restent. Pendant ce temps, choisissez le thème et le mode de jeu.</p>
+          <p class="rematch-count" id="rm-count-status" aria-live="polite"></p>
+          <ul class="rematch-players" id="rm-players"></ul>
+          <label class="field"><span>Thème</span>
+            <select id="rm-theme" required></select>
+          </label>
+          <fieldset class="mode-picker">
+            <legend>Mode de jeu</legend>
+            <label class="mode-choice"><input type="radio" name="rm-mode" value="classic" checked><span><strong>Classique</strong></span></label>
+            <label class="mode-choice"><input type="radio" name="rm-mode" value="battle"><span><strong>Battle royale</strong></span></label>
+          </fieldset>
+          <label class="field field-count" id="rm-lives-field" hidden><span>Vies par joueur</span>
+            <input id="rm-lives" type="number" inputmode="numeric" min="1" max="5" value="3" required>
+          </label>
+          <label class="field field-count" id="rm-count-field"><span>Nombre de questions</span>
+            <input id="rm-count" type="number" inputmode="numeric" min="1" step="1" required>
+            <small class="muted" id="rm-count-hint"></small>
+          </label>
+          <p class="notice is-error" id="rm-error" role="alert" hidden></p>
+          <div class="host-actions">
+            <button type="button" class="button button-ghost" id="rm-cancel">Annuler</button>
+            <button type="submit" class="button button-primary" id="rm-start">Lancer la nouvelle partie</button>
+          </div>
+        </form>
       </div>
     </section>
 
@@ -303,6 +329,13 @@
         <ol class="podium podium-compact" id="pe-podium"></ol>
         <p class="final-rank" id="pe-rank"></p>
         <p class="final-total" id="pe-total"></p>
+        <div class="panel rematch-invite" id="pe-rematch" hidden>
+          <p class="rematch-title" id="pe-rematch-text">L'animateur prépare une nouvelle partie. Vous restez ?</p>
+          <div class="host-actions" id="pe-rematch-actions">
+            <button type="button" class="button button-ghost" id="pe-leave">Je pars</button>
+            <button type="button" class="button button-primary" id="pe-stay">Je reste</button>
+          </div>
+        </div>
         <ol class="board board-compact after-podium" id="pe-board"></ol>
         <a class="button button-ghost" href="./">Accueil</a>
       </div>

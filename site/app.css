@@ -732,3 +732,16 @@ button.player-pill:hover { border-color: var(--bad); }
 }
 .question-image[hidden] { display: none; }
 .question-image-player { max-height: 24vh; padding: 6px; }
+
+/* Revanche : nouvelle partie avec les mêmes joueurs */
+.rematch-panel { display: grid; gap: 14px; max-width: 560px; margin: 24px auto 0; text-align: left; }
+.rematch-panel h2 { margin: 0; }
+.rematch-count { font-weight: 700; margin: 0; }
+.rematch-players { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.rematch-players li { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 2px solid var(--line); border-radius: 999px; background: var(--paper); font-weight: 600; }
+.rematch-players li.is-staying { background: var(--quiz-soft); border-color: var(--quiz); }
+.rematch-players li.is-leaving { opacity: 0.5; text-decoration: line-through; }
+.rematch-players .avatar { width: 26px; height: 26px; font-size: 16px; }
+.rematch-invite { display: grid; gap: 12px; text-align: center; margin: 16px 0; }
+.rematch-title { font-weight: 700; margin: 0; }
+.rematch-invite .host-actions { justify-content: center; }

@@ -177,6 +177,10 @@ function showImage(img, src) {
 }
 
 function renderPodium(list, rows, { me = null } = {}) {
+  // Ne redessine pas un podium identique : son animation repartirait de zéro (ex. pendant la revanche).
+  const key = JSON.stringify([me, rows.slice(0, 3).map((r) => [r.uid, r.pseudo, r.avatar, r.rank, r.label])]);
+  if (list.dataset.key === key) return;
+  list.dataset.key = key;
   list.replaceChildren(...rows.slice(0, 3).map((row, n) => el('li', { class: `podium-step${row.uid === me ? ' is-me' : ''}`, 'data-rank': String(n + 1) }, [
     el('span', { class: 'avatar', text: row.avatar }),
     el('span', { class: 'podium-name', text: row.pseudo }),
@@ -905,6 +909,7 @@ export async function startApp(store, { demo = false } = {}) {
       }
       if (phase === STATUS.end) {
         showPhase('screen-host', 'host-end');
+        syncRematch();
         if (isBattle(m)) {
           const ranking = battleRanking(players(), data.battle);
           renderPodium($('he-podium'), ranking.map((row) => ({ ...row, label: battleLabel(row, ranking) })));
@@ -945,15 +950,100 @@ export async function startApp(store, { demo = false } = {}) {
       else await store.openQuestion(code, index() + 1);
       $('hs-next').disabled = false;
     };
+    /* Revanche : l'animateur prépare une nouvelle partie pendant que les joueurs disent s'ils restent. */
+    let stopRematchThemes = null;
+    let rematchThemes = [];
+    const rematchMode = () => document.querySelector('input[name="rm-mode"]:checked')?.value ?? MODES.classic;
+    function syncRematchMode() {
+      const battle = rematchMode() === MODES.battle;
+      $('rm-lives-field').hidden = !battle;
+      $('rm-count-field').hidden = battle;
+    }
+    function updateRematchCount() {
+      const theme = rematchThemes.find((t) => t.id === $('rm-theme').value);
+      const input = $('rm-count');
+      if (!theme) return;
+      input.max = String(theme.count);
+      if (!input.dataset.touched) input.value = String(Math.min(meta()?.total ?? DEFAULT_COUNT, theme.count));
+      if (Number(input.value) > theme.count) input.value = String(theme.count);
+      $('rm-count-hint').textContent = `sur ${theme.count} disponibles, tirées au hasard`;
+    }
+    function openRematch() {
+      if (!$('rematch-panel').hidden) return;
+      const m = meta();
+      $('rematch-panel').hidden = false;
+      $('he-replay').hidden = true;
+      $('rm-error').hidden = true;
+      const radio = document.querySelector(`input[name="rm-mode"][value="${isBattle(m) ? MODES.battle : MODES.classic}"]`);
+      if (radio) radio.checked = true;
+      $('rm-lives').value = String(m.lives ?? DEFAULT_LIVES);
+      delete $('rm-count').dataset.touched;
+      syncRematchMode();
+      stopRematchThemes?.();
+      stopRematchThemes = store.watchThemes((list) => {
+        rematchThemes = list;
+        const select = $('rm-theme');
+        const previous = select.value || m.themeId;
+        select.replaceChildren(...list.map((t) => el('option', { value: t.id, text: `${t.title} (${plural(t.count, 'question', 'questions')})` })));
+        if (list.some((t) => t.id === previous)) select.value = previous;
+        updateRematchCount();
+      });
+      $('rm-theme').focus();
+    }
+    function closeRematch() {
+      $('rematch-panel').hidden = true;
+      $('he-replay').hidden = false;
+      stopRematchThemes?.();
+      stopRematchThemes = null;
+    }
+    function syncRematch() {
+      if (!meta()?.replay) { closeRematch(); return; }
+      openRematch();
+      const list = Object.entries(data.players ?? {}).map(([uid, p]) => ({ uid, ...p }));
+      const staying = list.filter((p) => p.rematch === true).length;
+      const leaving = list.filter((p) => p.rematch === false).length;
+      const waiting = list.length - staying - leaving;
+      $('rm-count-status').textContent = `${plural(staying, 'joueur reste', 'joueurs restent')} · ${leaving} ${leaving > 1 ? 'partent' : 'part'} · ${waiting} sans réponse`;
+      $('rm-players').replaceChildren(...list.map((p) => el('li', {
+        class: p.rematch === true ? 'is-staying' : (p.rematch === false ? 'is-leaving' : ''),
+        title: p.rematch === true ? 'Reste' : (p.rematch === false ? 'Part' : 'Pas encore répondu'),
+      }, [
+        el('span', { class: 'avatar', text: p.avatar }),
+        el('span', { text: p.pseudo }),
+        el('span', { 'aria-hidden': 'true', text: p.rematch === true ? '✓' : (p.rematch === false ? '✗' : '…') }),
+      ])));
+    }
+    for (const radio of document.querySelectorAll('input[name="rm-mode"]')) radio.onchange = syncRematchMode;
+    $('rm-theme').onchange = () => { delete $('rm-count').dataset.touched; updateRematchCount(); };
+    $('rm-count').oninput = () => { $('rm-count').dataset.touched = '1'; };
     $('he-replay').onclick = async () => {
       $('he-replay').disabled = true;
+      await store.proposeRematch(code, true);
+      $('he-replay').disabled = false;
+    };
+    $('rm-cancel').onclick = () => store.proposeRematch(code, false);
+    $('rematch-panel').onsubmit = async (event) => {
+      event.preventDefault();
+      unlock();
+      const id = $('rm-theme').value;
+      const theme = rematchThemes.find((t) => t.id === id);
+      const count = Math.round(Number($('rm-count').value));
+      const fail = (message) => { $('rm-error').textContent = message; $('rm-error').hidden = false; };
+      if (!theme) { fail('Choisissez un thème.'); return; }
+      if (rematchMode() === MODES.classic && (!Number.isFinite(count) || count < 1 || count > theme.count)) {
+        fail(`Nombre de questions : entre 1 et ${theme.count}.`);
+        return;
+      }
+      $('rm-start').disabled = true;
       try {
-        const next = await store.createGame(meta().themeId, meta().total, { mode: meta().mode, lives: meta().lives });
+        const next = await store.createGame(id, count, { mode: rematchMode(), lives: Number($('rm-lives').value) || DEFAULT_LIVES });
+        await store.linkRematch(code, next);
+        store_(LAST_THEME_KEY, id);
         go({ animer: next });
       } catch (error) {
-        $('he-replay').textContent = error?.message || 'Impossible : réessayez.';
+        fail(error?.message || 'Création impossible : réessayez.');
       } finally {
-        $('he-replay').disabled = false;
+        $('rm-start').disabled = false;
       }
     };
     $('host-delete').onclick = async () => {
@@ -990,6 +1080,7 @@ export async function startApp(store, { demo = false } = {}) {
 
     teardown = () => {
       stop();
+      stopRematchThemes?.();
       stopAnswers?.();
       stopBoard?.();
       clearInterval(frame);
@@ -1266,6 +1357,7 @@ export async function startApp(store, { demo = false } = {}) {
           break;
         case STATUS.end: {
           showPhase('screen-player', 'player-end');
+          renderRematchInvite();
           if (isBattle(m)) {
             const ranking = battleRanking(data.players, data.battle);
             const row = ranking.find((r) => r.uid === store.uid);
@@ -1302,6 +1394,42 @@ export async function startApp(store, { demo = false } = {}) {
           break;
       }
     }
+
+    /* Revanche : l'animateur propose une nouvelle partie ; on reste (et on la rejoint) ou on part. */
+    let following = false;
+    function renderRematchInvite() {
+      const m = meta();
+      const mine = me();
+      const box = $('pe-rematch');
+      if (!mine || !(m?.replay || m?.next) || mine.rematch === false) { box.hidden = true; return; }
+      box.hidden = false;
+      if (mine.rematch === true) {
+        $('pe-rematch-actions').hidden = true;
+        $('pe-rematch-text').textContent = m.next
+          ? 'C\'est parti : direction la nouvelle partie !'
+          : 'C\'est noté ! L\'animateur choisit le thème, la nouvelle partie arrive.';
+        if (m.next) followRematch(m.next, mine);
+        return;
+      }
+      $('pe-rematch-actions').hidden = false;
+      $('pe-rematch-text').textContent = 'L\'animateur lance une nouvelle partie. Vous restez ?';
+    }
+    async function followRematch(next, mine) {
+      if (following) return;
+      following = true;
+      const failure = await store.join(next, mine.pseudo, mine.avatar);
+      if (!failure) store_(PLAYER_KEY, { pseudo: mine.pseudo, avatar: mine.avatar });
+      go({ partie: next });
+    }
+    $('pe-stay').onclick = async () => {
+      $('pe-stay').disabled = true;
+      await store.answerRematch(code, true);
+      $('pe-stay').disabled = false;
+    };
+    $('pe-leave').onclick = async () => {
+      await store.answerRematch(code, false);
+      go({});
+    };
 
     let checked = false;
     const stop = store.watchPlayer(code, (value) => {

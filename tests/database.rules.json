@@ -368,6 +368,12 @@
             },
             "lives": {
               ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5 && newData.val() % 1 === 0"
+            },
+            "replay": {
+              ".validate": "newData.isBoolean()"
+            },
+            "next": {
+              ".validate": "newData.isString() && newData.val().matches(/^[A-HJKMNP-Z]{4}$/)"
             }
           },
           "questions": {
@@ -456,6 +462,9 @@
               },
               "$other": {
                 ".validate": false
+              },
+              "rematch": {
+                ".validate": "newData.isBoolean()"
               }
             }
           },

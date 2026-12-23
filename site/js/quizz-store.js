@@ -276,6 +276,24 @@ export function createQuizzStore(db, { random = cryptoRandom, hosted = memoryLis
       return db.update(base, changes).then(() => true, () => false);
     },
 
+    /**
+     * Revanche : l'animateur propose une nouvelle partie aux mêmes joueurs (`open` vrai) ou retire sa proposition.
+     * Les joueurs répondent avec `answerRematch` ; `linkRematch` leur donne ensuite le code de la nouvelle partie.
+     */
+    proposeRematch(code, open = true) {
+      return db.set(`${gamePath(code)}/meta/replay`, open ? true : null).then(() => true, () => false);
+    },
+
+    /** Le joueur reste (true) ou part (false) pour la nouvelle partie proposée par l'animateur. */
+    answerRematch(code, stay) {
+      return db.set(`${gamePath(code)}/players/${db.uid}/rematch`, Boolean(stay)).then(() => true, () => false);
+    },
+
+    /** Indique aux joueurs de la partie `code` le code de la nouvelle partie. */
+    linkRematch(code, next) {
+      return db.set(`${gamePath(code)}/meta/next`, next).then(() => true, () => false);
+    },
+
     deleteGame(code) {
       return db.update(ROOT, { [`games/${code}`]: null, [`expiry/${code}`]: null }).then(() => true, () => false);
     },
